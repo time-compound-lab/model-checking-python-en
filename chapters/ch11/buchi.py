@@ -68,8 +68,8 @@ def together(start, nexts, marks, wish):
             steps, duty = nexts(pair[0]), pair[2]
         return [((name, i), new)
                 for name, world in steps
-                for i, new in
-                enumerate(enter(world, duty))]
+                for i, new in enumerate(
+                    enter(world, duty))]
     return go
 
 def untils(f):

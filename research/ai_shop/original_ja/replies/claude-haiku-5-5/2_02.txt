@@ -1,0 +1,83 @@
+```python
+# 状態はすべてタプルと文字列だけで表す。
+# state = ((注文番号, 注文の状態), ...)
+
+INIT = ()
+
+# 注文の状態
+ORDERED = "注文済"              # 請求を見せた。まだ払われていない
+REJECTED = "断り済"             # 受けられないと伝えた
+CANCELLED = "取消済"            # 客が取り消した。まだ払われていない
+SHIP_REQUESTED = "出荷依頼中"   # 出荷を頼んだ。結果の知らせを待っている
+CANCEL_REQUESTED = "中止依頼中" # 中止を頼んだ。結果の知らせを待っている
+SHIPPED = "出荷済"              # 品物は送り出された。品物は売り切れ
+REFUNDED = "返金済"             # 返金を頼んだ
+
+# 品物を押さえている、または売り切れている状態
+_HOLDING = (SHIP_REQUESTED, CANCEL_REQUESTED, SHIPPED)
+
+_KNOWN_EVENTS = ("注文", "入金", "取消", "出荷済", "中止済")
+
+
+def _get(state, n):
+    for k, s in state:
+        if k == n:
+            return s
+    return None
+
+
+def _put(state, n, status):
+    if _get(state, n) is None:
+        return state + ((n, status),)
+    return tuple((k, status if k == n else s) for k, s in state)
+
+
+def _item_free(state):
+    """品物が倉庫に残っていて、どの注文も押さえていないなら True。"""
+    return all(s not in _HOLDING for _, s in state)
+
+
+def step(state, event):
+    kind, n = event
+
+    if kind not in _KNOWN_EVENTS:
+        raise ValueError(f"未知のイベント: {kind}")
+
+    cur = _get(state, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if _item_free(state):
+            return _put(state, n, ORDERED), [("請求", n)]
+        return _put(state, n, REJECTED), [("断り", n)]
+
+    if kind == "入金":
+        if cur == ORDERED and _item_free(state):
+            return _put(state, n, SHIP_REQUESTED), [("出荷", n)]
+        if cur in (ORDERED, REJECTED, CANCELLED):
+            # 品物を渡せない、または取り消し済みなので返金する
+            return _put(state, n, REFUNDED), [("返金", n)]
+        # 出荷依頼中・中止依頼中・出荷済・返金済は、重複した入金として無視する
+        return state, []
+
+    if kind == "取消":
+        if cur == ORDERED:
+            return _put(state, n, CANCELLED), []
+        if cur == SHIP_REQUESTED:
+            return _put(state, n, CANCEL_REQUESTED), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            # 中止が間に合わず送り出された場合も、客は品物を受け取る
+            return _put(state, n, SHIPPED), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == CANCEL_REQUESTED:
+            return _put(state, n, REFUNDED), [("返金", n)]
+        return state, []
+
+    return state, []
+```

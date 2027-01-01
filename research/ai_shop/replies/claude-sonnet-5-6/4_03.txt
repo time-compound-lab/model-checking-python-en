@@ -1,0 +1,65 @@
+INIT = frozenset()
+
+BILLED = "billed"
+SHIPPING = "ship asked"
+STOPPING = "stop asked"
+SHIPPED = "shipped"
+CANCELLED = "canceled unpaid"
+REFUSED = "declined"
+REFUNDED = "refunded"
+
+HOLDING = frozenset({BILLED, SHIPPING, STOPPING, SHIPPED})
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    new_status = None
+    commands = []
+
+    if kind == "order":
+        if status is None:
+            if any(s in HOLDING for s in orders.values()):
+                new_status = REFUSED
+                commands = [("decline", number)]
+            else:
+                new_status = BILLED
+                commands = [("bill", number)]
+
+    elif kind == "payment":
+        if status == BILLED:
+            new_status = SHIPPING
+            commands = [("ship", number)]
+        elif status in (None, CANCELLED, REFUSED):
+            new_status = REFUNDED
+            commands = [("refund", number)]
+
+    elif kind == "cancel":
+        if status == BILLED:
+            new_status = CANCELLED
+        elif status == SHIPPING:
+            new_status = STOPPING
+            commands = [("stop", number)]
+
+    elif kind == "shipped":
+        if status in (SHIPPING, STOPPING):
+            new_status = SHIPPED
+
+    elif kind == "stopped":
+        if status == STOPPING:
+            new_status = REFUNDED
+            commands = [("refund", number)]
+
+    elif kind == "returned":
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            new_status = REFUNDED
+            commands = [("refund", number)]
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    if new_status is not None:
+        orders[number] = new_status
+
+    return frozenset(orders.items()), commands

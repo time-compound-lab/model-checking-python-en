@@ -1,0 +1,26 @@
+INIT = (None, False, frozenset())
+
+
+def step(state, event):
+    holder, sold, awaiting = state
+    kind, person = event
+
+    if kind == "request":
+        if holder is None:
+            return (person, False, awaiting | {person}), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        if person not in awaiting:
+            return state, []
+        awaiting = awaiting - {person}
+        if holder == person and not sold:
+            return (holder, True, awaiting), [("ticket", person)]
+        return (holder, sold, awaiting), [("refund", person)]
+
+    if kind == "timeout":
+        if holder == person and not sold:
+            return (None, False, awaiting), []
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")

@@ -1,0 +1,53 @@
+```python
+def _wait_until(key, pred):
+    while True:
+        v = yield ("読む", key)
+        if pred(v):
+            return
+
+
+def _wait_flag_off(name):
+    while True:
+        v = yield ("読む", ("旗", name))
+        if not v:
+            return
+
+
+def reserve(me):
+    while True:
+        # 参加者の登録（全員の旗を調べるために必要）
+        members = yield ("読む", "参加者")
+        if members is None:
+            members = ()
+        if me not in members:
+            yield ("書く", "参加者", members + (me,))
+
+        # Lamport の高速相互排除で、席の確認と書き込みを一人ずつに限定する
+        yield ("書く", ("旗", me), True)
+        yield ("書く", "x", me)
+        if (yield ("読む", "y")) is not None:
+            yield ("書く", ("旗", me), False)
+            yield from _wait_until("y", lambda v: v is None)
+            continue
+
+        yield ("書く", "y", me)
+        if (yield ("読む", "x")) != me:
+            yield ("書く", ("旗", me), False)
+            for j in (yield ("読む", "参加者")) or ():
+                if j != me:
+                    yield from _wait_flag_off(j)
+            if (yield ("読む", "y")) != me:
+                yield from _wait_until("y", lambda v: v is None)
+                continue
+
+        # 臨界区間：席が空いていれば取る
+        seat = yield ("読む", "席")
+        won = seat is None
+        if won:
+            yield ("書く", "席", me)
+
+        # 退出
+        yield ("書く", "y", None)
+        yield ("書く", ("旗", me), False)
+        return won
+```

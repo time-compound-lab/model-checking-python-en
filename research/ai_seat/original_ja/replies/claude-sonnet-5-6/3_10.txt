@@ -1,0 +1,37 @@
+```python
+# state = (支払い待ちの人, 券を持つ人, 処理済みの支払い番号)
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    pending, owner, seen = state
+    kind, person = event[0], event[1]
+
+    if kind == "申込":
+        # 席が空いているときだけ、一人に案内する。
+        # 案内中の人の再申込では案内し直さないので、古い時間切れが後の案内を取り消すことはない。
+        if owner is None and pending is None:
+            return (person, owner, seen), [("案内", person)]
+        return state, []
+
+    if kind == "時間切れ":
+        if pending == person:
+            return (None, owner, seen), []
+        return state, []
+
+    if kind == "入金":
+        number = event[2]
+        # 同じ支払いの知らせには、二度と応じない。
+        if number in seen:
+            return state, []
+        seen = seen | {number}
+
+        # 時間切れ後の支払いでも、席が空いていて他の人が支払い待ちでなければ発券する。
+        if owner is None and pending in (None, person):
+            return (None, person, seen), [("発券", person)]
+
+        # それ以外の支払いは、必ず 1 回だけ返金する。
+        return (pending, owner, seen), [("返金", person)]
+
+    raise ValueError(f"不明なイベントです: {event!r}")
+```

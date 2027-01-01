@@ -1,0 +1,60 @@
+INIT = (1, frozenset())
+
+_HOLDING = frozenset({"billed", "ship asked", "stop asked"})
+
+
+def _status(orders, n):
+    for oid, st in orders:
+        if oid == n:
+            return st
+    return None
+
+
+def _with(orders, n, st):
+    return frozenset({(oid, s) for oid, s in orders if oid != n} | {(n, st)})
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+    held = sum(1 for _, s in orders if s in _HOLDING)
+    free = shelf - held
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if free > 0:
+            return (shelf, _with(orders, n, "billed")), [("bill", n)]
+        return (shelf, _with(orders, n, "declined")), [("decline", n)]
+
+    if kind == "payment":
+        if cur == "billed":
+            return (shelf, _with(orders, n, "ship asked")), [("ship", n)]
+        if cur in ("canceled", "declined"):
+            return (shelf, _with(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == "billed":
+            return (shelf, _with(orders, n, "canceled")), []
+        if cur == "ship asked":
+            return (shelf, _with(orders, n, "stop asked")), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in ("ship asked", "stop asked"):
+            return (shelf - 1, _with(orders, n, "shipped")), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == "stop asked":
+            return (shelf, _with(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if cur == "shipped":
+            return (shelf + 1, _with(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    return state, []

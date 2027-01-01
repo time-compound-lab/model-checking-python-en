@@ -1,0 +1,52 @@
+BILLED = "billed"
+SHIPPING = "awaiting shipment"
+STOPPING = "awaiting stop"
+SHIPPED = "shipped out"
+REFUSED = "declined"
+CANCELLED = "canceled"
+REFUNDED = "refunded"
+
+HOLDING = frozenset({BILLED, SHIPPING, STOPPING, SHIPPED})
+
+INIT = ()
+
+TRANSITIONS = {
+    ("payment", BILLED): (SHIPPING, "ship"),
+    ("payment", CANCELLED): (REFUNDED, "refund"),
+    ("payment", REFUSED): (REFUNDED, "refund"),
+    ("payment", None): (REFUNDED, "refund"),
+
+    ("cancel", BILLED): (CANCELLED, None),
+    ("cancel", SHIPPING): (STOPPING, "stop"),
+
+    ("shipped", SHIPPING): (SHIPPED, None),
+    ("shipped", STOPPING): (SHIPPED, None),
+
+    ("stopped", STOPPING): (REFUNDED, "refund"),
+
+    ("returned", SHIPPED): (REFUNDED, "refund"),
+    ("returned", SHIPPING): (REFUNDED, "refund"),
+    ("returned", STOPPING): (REFUNDED, "refund"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if any(s in HOLDING for s in orders.values()):
+            new_status, action = REFUSED, "decline"
+        else:
+            new_status, action = BILLED, "bill"
+    elif (kind, status) in TRANSITIONS:
+        new_status, action = TRANSITIONS[kind, status]
+    else:
+        return state, []
+
+    orders[number] = new_status
+    actions = [(action, number)] if action else []
+    return tuple(orders.items()), actions

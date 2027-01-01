@@ -1,0 +1,113 @@
+```python
+from typing import Any, NamedTuple, Optional
+
+# 注文の状態（文字列）
+断り済 = "断り済"          # 受けられないと伝えた
+請求中 = "請求中"          # 支払いを待つ。品物を押さえている
+取消済 = "取消済"          # 払われる前に客が取り消した
+出荷依頼中 = "出荷依頼中"  # 払われた。出荷を頼んだ。返事待ち
+中止依頼中 = "中止依頼中"  # 払われた。中止を頼んだ。返事待ち
+出荷済 = "出荷済"          # 品物が客に渡った
+返金済 = "返金済"          # 代金を返した（終わり）
+
+PAID_STATUSES = (出荷依頼中, 中止依頼中, 出荷済, 返金済)
+
+
+class State(NamedTuple):
+    stock: int              # 倉庫にある品物の数（0 か 1）
+    holder: Optional[Any]   # 品物を押さえている注文の番号。なければ None
+    orders: tuple           # ((番号, 状態), ...)
+
+
+INIT = State(stock=1, holder=None, orders=())
+
+
+def _get(orders, n):
+    for num, status in orders:
+        if num == n:
+            return status
+    return None
+
+
+def _put(orders, n, status):
+    if any(num == n for num, _ in orders):
+        return tuple((num, status if num == n else s) for num, s in orders)
+    return orders + ((n, status),)
+
+
+def _on_order(state, n, status):
+    if status is not None:
+        return state, []  # 同じ注文の二度目は無視
+    if state.holder is None and state.stock > 0:
+        # 品物が空いている。押さえて、支払いのページを見せる
+        new = State(state.stock, n, _put(state.orders, n, 請求中))
+        return new, [("請求", n)]
+    new = State(state.stock, state.holder, _put(state.orders, n, 断り済))
+    return new, [("断り", n)]
+
+
+def _on_paid(state, n, status):
+    if status == 請求中:
+        # 払われた。出荷を頼む（品物は押さえたまま）
+        new = State(state.stock, state.holder, _put(state.orders, n, 出荷依頼中))
+        return new, [("出荷", n)]
+    if status in PAID_STATUSES:
+        return state, []  # 払い済みの注文の、二度目の知らせは無視
+    # 取消済・断り済・未知の注文。品物は渡さず、代金は返す
+    new = State(state.stock, state.holder, _put(state.orders, n, 返金済))
+    return new, [("返金", n)]
+
+
+def _on_cancel(state, n, status):
+    if status == 請求中:
+        # まだ払われていない。品物の押さえを外す
+        new = State(state.stock, None, _put(state.orders, n, 取消済))
+        return new, []
+    if status == 出荷依頼中:
+        # 払われている。倉庫に中止を頼む。返事が来るまで押さえたまま
+        new = State(state.stock, state.holder, _put(state.orders, n, 中止依頼中))
+        return new, [("中止", n)]
+    return state, []
+
+
+def _on_shipped(state, n, status):
+    if status in (出荷依頼中, 中止依頼中):
+        # 品物が倉庫から出た。押さえを外し、在庫を減らす
+        new = State(state.stock - 1, None, _put(state.orders, n, 出荷済))
+        return new, []
+    return state, []
+
+
+def _on_stopped(state, n, status):
+    if status in (出荷依頼中, 中止依頼中):
+        # 出荷はされなかった。品物は倉庫に残る。代金を返す
+        new = State(state.stock, None, _put(state.orders, n, 返金済))
+        return new, [("返金", n)]
+    return state, []
+
+
+def _on_returned(state, n, status):
+    if status == 出荷済:
+        # 返品された品物が棚に戻る。代金を返す
+        new = State(state.stock + 1, None, _put(state.orders, n, 返金済))
+        return new, [("返金", n)]
+    return state, []
+
+
+_HANDLERS = {
+    "注文": _on_order,
+    "入金": _on_paid,
+    "取消": _on_cancel,
+    "出荷済": _on_shipped,
+    "中止済": _on_stopped,
+    "返品": _on_returned,
+}
+
+
+def step(state, event):
+    kind, n = event
+    handler = _HANDLERS.get(kind)
+    if handler is None:
+        raise ValueError(f"未知のイベント: {kind}")
+    return handler(state, n, _get(state.orders, n))
+```

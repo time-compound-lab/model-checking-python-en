@@ -1,0 +1,88 @@
+```python
+"""通販の注文受付の中心部分（品物は1種類、在庫は1個）。
+
+state = (担当, 注文一覧)
+  担当     : 品物を割り当てている注文の番号。None なら、棚にあって空いている。
+             出荷して客の手元にある間も、その注文の番号のままにする。
+  注文一覧 : (番号, 状況) の組のタプル
+
+状況
+  "請求中"   支払いのページを見せた（品物を押さえている）
+  "出荷待ち" 入金済みで、倉庫に出荷を頼んだ
+  "中止待ち" 入金済みで取り消され、倉庫に中止を頼んだ
+  "出荷済"   品物を送り出した
+  "返金済"   代金を返した
+  "取消"     払う前に取り消された
+  "断り"     注文を断った
+"""
+
+INIT = (None, ())
+
+
+def step(state, event):
+    holder, orders = state
+    kind, number = event
+    status = dict(orders).get(number)
+    new_status = status
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if holder is None:
+                holder = number
+                new_status = "請求中"
+                commands.append(("請求", number))
+            else:
+                new_status = "断り"
+                commands.append(("断り", number))
+
+    elif kind == "入金":
+        if status == "請求中":
+            new_status = "出荷待ち"
+            commands.append(("出荷", number))
+        elif status in (None, "取消", "断り"):
+            # 品物を渡す約束のない注文への入金は、返す
+            new_status = "返金済"
+            commands.append(("返金", number))
+        # それ以外は、同じ入金の知らせの再送なので無視する
+
+    elif kind == "取消":
+        if status in (None, "請求中"):
+            new_status = "取消"
+            if holder == number:
+                holder = None
+        elif status == "出荷待ち":
+            # もう送り出しているかもしれないので、返金は倉庫の返事を待つ
+            new_status = "中止待ち"
+            commands.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていた場合（返金済）は、何もしない
+        if status in ("出荷待ち", "中止待ち"):
+            new_status = "出荷済"
+
+    elif kind == "中止済":
+        if status == "中止待ち":
+            new_status = "返金済"
+            commands.append(("返金", number))
+            if holder == number:
+                holder = None
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある
+        if status in ("出荷待ち", "中止待ち", "出荷済"):
+            new_status = "返金済"
+            commands.append(("返金", number))
+            if holder == number:
+                holder = None
+
+    else:
+        raise ValueError(f"知らない出来事です: {kind!r}")
+
+    if new_status != status:
+        orders = tuple(
+            (n, s) for n, s in orders if n != number
+        ) + ((number, new_status),)
+
+    return (holder, orders), commands
+```

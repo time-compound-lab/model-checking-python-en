@@ -1,0 +1,50 @@
+INIT = ()
+
+stock_count = 1
+
+in_use = ("shipping", "stopping", "shipped")
+
+
+def step(state, event):
+    kind, number = event
+    all_orders = dict(state)
+    status = all_orders.get(number)
+    has_room = sum(s in in_use for s in all_orders.values()) < stock_count
+
+    new_status = status
+    orders_out = []
+
+    if kind == "order":
+        if status is None:
+            new_status, orders_out = (
+                ("bill", [("bill", number)]) if has_room
+                else ("decline", [("decline", number)])
+            )
+
+    elif kind == "payment":
+        if status == "bill" and has_room:
+            new_status, orders_out = "shipping", [("ship", number)]
+        elif status in (None, "bill", "decline", "cancel"):
+            new_status, orders_out = "refund", [("refund", number)]
+
+    elif kind == "cancel":
+        if status == "bill":
+            new_status = "cancel"
+        elif status == "shipping":
+            new_status, orders_out = "stopping", [("stop", number)]
+
+    elif kind == "shipped":
+        if status in ("shipping", "stopping"):
+            new_status = "shipped"
+
+    elif kind == "stopped":
+        if status in ("shipping", "stopping"):
+            new_status, orders_out = "refund", [("refund", number)]
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    if new_status != status:
+        all_orders[number] = new_status
+
+    return tuple(all_orders.items()), orders_out

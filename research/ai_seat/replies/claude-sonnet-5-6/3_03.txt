@@ -1,0 +1,27 @@
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    owner, holder, seen = state
+    kind, person = event[0], event[1]
+
+    if kind == "request":
+        if owner is None and holder is None:
+            return (owner, person, seen), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        number = event[2]
+        if number in seen:
+            return state, []
+        seen = seen | {number}
+        if owner is None and holder in (None, person):
+            return (person, None, seen), [("ticket", person)]
+        return (owner, holder, seen), [("refund", person)]
+
+    if kind == "timeout":
+        if holder == person:
+            return (owner, None, seen), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

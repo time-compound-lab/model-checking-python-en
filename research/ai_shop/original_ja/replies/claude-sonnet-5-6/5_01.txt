@@ -1,0 +1,75 @@
+```python
+"""通販の注文を受けるしくみの中心(品物は1種類、在庫は1個)。
+
+state は ((番号, 状況), ...) というタプル。
+品物の居場所は、注文の状況から決まるので、別には持たない。
+"""
+
+# 注文の状況
+AWAITING = "入金待ち"   # 支払いのページを見せた。品物を押さえている
+SHIPPING = "出荷依頼中"  # 入金済み。倉庫に出荷を頼んだ
+STOPPING = "中止依頼中"  # 入金済み。中止を頼んだが、結果はまだ分からない
+SHIPPED = "出荷済み"    # 品物は客のもとへ向かった
+REFUNDED = "返金済み"   # 代金を返した
+REFUSED = "断り"        # 受けられないと伝えた
+CANCELLED = "取消"      # 払う前に取り消された
+
+# この状況の注文がある間、品物はほかの注文に回せない
+HOLDING = frozenset({AWAITING, SHIPPING, STOPPING, SHIPPED})
+
+INIT = ()
+
+
+def step(state, event):
+    """(新しい状態, 外への指示のリスト) を返す。state は書き換えない。"""
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    actions = []
+
+    def move(new_status, action=None):
+        orders[number] = new_status
+        if action is not None:
+            actions.append((action, number))
+
+    if kind == "注文":
+        if status is None:
+            if any(s in HOLDING for s in orders.values()):
+                move(REFUSED, "断り")
+            else:
+                move(AWAITING, "請求")
+
+    elif kind == "入金":
+        if status == AWAITING:
+            move(SHIPPING, "出荷")
+        elif status in (None, REFUSED, CANCELLED):
+            # 取り消した後の支払いなど。品物は渡さないので返す
+            move(REFUNDED, "返金")
+        # それ以外は、同じ知らせの再送なので何もしない
+
+    elif kind == "取消":
+        if status == AWAITING:
+            move(CANCELLED)
+        elif status == SHIPPING:
+            # もう送り出されているかもしれないので、返金は中止済を待つ
+            move(STOPPING, "中止")
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていた場合(返金済み)は、何もしない
+        if status in (SHIPPING, STOPPING):
+            move(SHIPPED)
+
+    elif kind == "中止済":
+        if status == STOPPING:
+            move(REFUNDED, "返金")
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            move(REFUNDED, "返金")
+
+    else:
+        raise ValueError(f"知らないイベントです: {kind!r}")
+
+    return tuple(orders.items()), actions
+```

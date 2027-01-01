@@ -1,0 +1,58 @@
+INIT = (1, None, ())
+
+
+def _status(orders, oid):
+    for k, s in orders:
+        if k == oid:
+            return s
+    return None
+
+
+def _with_status(orders, oid, status):
+    if _status(orders, oid) is None:
+        return orders + ((oid, status),)
+    return tuple((k, status if k == oid else s) for k, s in orders)
+
+
+def step(state, event):
+    stock, holder, orders = state
+    kind, oid = event
+    status = _status(orders, oid)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if stock == 1 and holder is None:
+            return (stock, oid, _with_status(orders, oid, "billed")), [("bill", oid)]
+        return (stock, holder, _with_status(orders, oid, "declined")), [("decline", oid)]
+
+    if kind == "payment":
+        if status == "billed" and holder == oid and stock == 1:
+            return (stock, holder, _with_status(orders, oid, "ship asked")), [("ship", oid)]
+        if status in ("canceled", "declined"):
+            return (stock, holder, _with_status(orders, oid, "refunded")), [("refund", oid)]
+        return state, []
+
+    if kind == "cancel":
+        if status == "billed":
+            return (stock, None, _with_status(orders, oid, "canceled")), []
+        if status == "ship asked":
+            return (stock, holder, _with_status(orders, oid, "stop asked")), [("stop", oid)]
+        return state, []
+
+    if kind == "shipped":
+        if status in ("ship asked", "stop asked"):
+            return (0, None, _with_status(orders, oid, "shipped")), []
+        return state, []
+
+    if kind == "stopped":
+        if status in ("ship asked", "stop asked"):
+            return (stock, None, _with_status(orders, oid, "refunded")), [("refund", oid)]
+        return state, []
+
+    if kind == "returned":
+        if status == "shipped":
+            return (1, holder, _with_status(orders, oid, "return received")), [("refund", oid)]
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")

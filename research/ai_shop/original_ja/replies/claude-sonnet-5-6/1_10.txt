@@ -1,0 +1,83 @@
+```python
+# 注文の状態:
+#   請求中  支払い待ち
+#   待ち    入金済みだが、品物は別の注文に確保されている
+#   出荷中  倉庫に出荷を頼んだ
+#   中止中  倉庫に中止を頼んで、返事を待っている
+#   出荷済  送り出された(この後の取消は受けない)
+#   無効    代金を受け取らないまま終わった(取消・断り)
+#   返金済  代金を返して終わった
+#
+# state = (在庫数, ((番号, 注文の状態), ...), (入金順の待ち番号, ...))
+
+INIT = (1, (), ())
+
+
+def step(state, event):
+    stock, orders_t, queue = state
+    orders = dict(orders_t)
+    kind, no = event
+    status = orders.get(no)
+    actions = []
+
+    def reserved():
+        return any(s in ("出荷中", "中止中") for s in orders.values())
+
+    def ship(n):
+        orders[n] = "出荷中"
+        actions.append(("出荷", n))
+
+    def refund(n):
+        orders[n] = "返金済"
+        actions.append(("返金", n))
+
+    if kind == "注文":
+        if status is None:
+            if stock > 0 and not reserved():
+                orders[no] = "請求中"
+                actions.append(("請求", no))
+            else:
+                orders[no] = "無効"
+                actions.append(("断り", no))
+
+    elif kind == "入金":
+        if status == "請求中":
+            if stock == 0:
+                refund(no)
+            elif reserved():
+                orders[no] = "待ち"
+                queue += (no,)
+            else:
+                ship(no)
+        elif status in (None, "無効"):
+            refund(no)
+        # それ以外は同じ知らせの重複なので、何もしない
+
+    elif kind == "取消":
+        if status in (None, "請求中"):
+            orders[no] = "無効"
+        elif status == "待ち":
+            queue = tuple(n for n in queue if n != no)
+            refund(no)
+        elif status == "出荷中":
+            orders[no] = "中止中"
+            actions.append(("中止", no))
+
+    elif kind == "出荷済":
+        if status in ("出荷中", "中止中"):
+            # 中止が間に合わなかった場合、取消は不成立とし、返金しない
+            orders[no] = "出荷済"
+            stock -= 1
+            for n in queue:
+                refund(n)
+            queue = ()
+
+    elif kind == "中止済":
+        if status == "中止中":
+            refund(no)
+            if queue:
+                ship(queue[0])
+                queue = queue[1:]
+
+    return (stock, tuple(orders.items()), queue), actions
+```

@@ -1,0 +1,55 @@
+INIT = (1, ())
+
+_HOLDING = ("shipping", "awaiting stop")
+
+
+def step(state, event):
+    stock, entries = state
+    orders = dict(entries)
+    kind, number = event
+    status = orders.get(number)
+    available = stock - sum(s in _HOLDING for s in orders.values())
+    actions = []
+
+    if kind == "order":
+        if status is None:
+            if available > 0:
+                orders[number] = "bill sent"
+                actions.append(("bill", number))
+            else:
+                orders[number] = "declined"
+                actions.append(("decline", number))
+
+    elif kind == "payment":
+        if status == "bill sent" and available > 0:
+            orders[number] = "shipping"
+            actions.append(("ship", number))
+        elif status in (None, "bill sent", "declined", "canceled"):
+            orders[number] = "refunded"
+            if status == "bill sent":
+                actions.append(("decline", number))
+            actions.append(("refund", number))
+
+    elif kind == "cancel":
+        if status in (None, "bill sent"):
+            orders[number] = "canceled"
+        elif status == "shipping":
+            orders[number] = "awaiting stop"
+            actions.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in _HOLDING:
+            orders[number] = "shipped"
+            stock -= 1
+
+    elif kind == "stopped":
+        if status in _HOLDING:
+            orders[number] = "refunded"
+            if status == "shipping":
+                actions.append(("decline", number))
+            actions.append(("refund", number))
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return (stock, tuple(orders.items())), actions

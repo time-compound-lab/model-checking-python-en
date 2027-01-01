@@ -1,0 +1,84 @@
+```python
+# 品物の場所(state の 1 つ目)
+#   FREE        : 倉庫にあり、どの注文にも押さえていない
+#   番号を含む組 : ("押さえ", 番号)  その注文のために押さえている
+#   GONE        : 送り出されて、倉庫に無い
+#
+# 注文の状態(state の 2 つ目は (番号, 状態) のタプル)
+#   "請求中"   : 支払いのページを見せた。未払い
+#   "断り"     : 受けなかった
+#   "取消"     : 払う前に取り消された
+#   "出荷待ち" : 払われて、出荷を頼んだ
+#   "中止待ち" : 出荷を頼んだあと、中止も頼んだ
+#   "出荷済"   : 客に送り出された
+#   "返金済"   : 返金した(これ以上することは無い)
+
+FREE = ("空き",)
+GONE = ("不在",)
+
+INIT = (FREE, ())
+
+
+def step(state, event):
+    """(新しい状態, 外への指示のリスト) を返す。state は書き換えない。"""
+    item, frozen_orders = state
+    orders = dict(frozen_orders)
+    kind, number = event
+    status = orders.get(number)
+    held = ("押さえ", number)
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if item == FREE:
+                # ページを見せた時点で押さえる。払った客を品切れにしないため
+                item = held
+                orders[number] = "請求中"
+                commands.append(("請求", number))
+            else:
+                orders[number] = "断り"
+                commands.append(("断り", number))
+
+    elif kind == "入金":
+        if status == "請求中":
+            orders[number] = "出荷待ち"
+            commands.append(("出荷", number))
+        elif status == "取消":
+            # 開いたままのページで、取消のあとに払われた
+            orders[number] = "返金済"
+            commands.append(("返金", number))
+        # それ以外は、同じ知らせの再送なので何もしない
+
+    elif kind == "取消":
+        if status == "請求中":
+            orders[number] = "取消"
+            item = FREE
+        elif status == "出荷待ち":
+            # もう送り出されているかもしれないので、返金も解放もまだしない
+            orders[number] = "中止待ち"
+            commands.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていれば "返金済" なので、何もしない
+        if status in ("出荷待ち", "中止待ち"):
+            orders[number] = "出荷済"
+            item = GONE
+
+    elif kind == "中止済":
+        if status == "中止待ち":
+            orders[number] = "返金済"
+            item = FREE
+            commands.append(("返金", number))
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある
+        if status in ("出荷待ち", "中止待ち", "出荷済"):
+            orders[number] = "返金済"
+            item = FREE
+            commands.append(("返金", number))
+
+    else:
+        raise ValueError(f"知らない出来事です: {event!r}")
+
+    return (item, tuple(orders.items())), commands
+```

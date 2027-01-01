@@ -1,0 +1,66 @@
+INIT = (1, None, frozenset())
+
+ASKED = "billed"
+CANCELED = "canceled"
+SHIPPING = "ship asked"
+STOPPING = "stop asked"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+REJECTED = "decline"
+
+
+def _status(orders, n):
+    for k, v in orders:
+        if k == n:
+            return v
+    return None
+
+
+def _with(orders, n, status):
+    return frozenset({(k, v) for k, v in orders if k != n} | {(n, status)})
+
+
+def step(state, event):
+    shelf, holder, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if shelf == 1 and holder is None:
+            return (shelf, n, _with(orders, n, ASKED)), [("bill", n)]
+        return (shelf, holder, _with(orders, n, REJECTED)), [("decline", n)]
+
+    if kind == "payment":
+        if cur == ASKED:
+            return (shelf, holder, _with(orders, n, SHIPPING)), [("ship", n)]
+        if cur == CANCELED:
+            return (shelf, holder, _with(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == ASKED:
+            return (shelf, None, _with(orders, n, CANCELED)), []
+        if cur == SHIPPING:
+            return (shelf, holder, _with(orders, n, STOPPING)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIPPING, STOPPING):
+            return (shelf - 1, None, _with(orders, n, SHIPPED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == STOPPING:
+            return (shelf, None, _with(orders, n, REFUNDED)), [("refund", n)]
+        if cur == SHIPPING:
+            return state, [("ship", n)]
+        return state, []
+
+    if kind == "returned":
+        if cur == SHIPPED:
+            return (1, None, _with(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

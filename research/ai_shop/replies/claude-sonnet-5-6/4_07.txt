@@ -1,0 +1,39 @@
+INIT = ()
+
+_HOLDING = frozenset({"awaiting payment", "awaiting shipment", "awaiting stop", "shipped"})
+
+_TRANSITIONS = {
+    ("payment", "awaiting payment"): ("awaiting shipment", "ship"),
+    ("payment", "cancel"): ("refunded", "refund"),
+    ("cancel", "awaiting payment"): ("cancel", None),
+    ("cancel", "awaiting shipment"): ("awaiting stop", "stop"),
+    ("shipped", "awaiting shipment"): ("shipped", None),
+    ("shipped", "awaiting stop"): ("shipped", None),
+    ("stopped", "awaiting stop"): ("refunded", "refund"),
+    ("returned", "shipped"): ("refunded", "refund"),
+    ("returned", "awaiting shipment"): ("refunded", "refund"),
+    ("returned", "awaiting stop"): ("refunded", "refund"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if _HOLDING.isdisjoint(orders.values()):
+            orders[number] = "awaiting payment"
+            action = "bill"
+        else:
+            orders[number] = "decline"
+            action = "decline"
+    else:
+        if (kind, status) not in _TRANSITIONS:
+            return state, []
+        orders[number], action = _TRANSITIONS[kind, status]
+
+    actions = [] if action is None else [(action, number)]
+    return tuple(orders.items()), actions

@@ -1,0 +1,59 @@
+AWAITING = "awaiting payment"
+SHIPPING = "ship asked"
+STOPPING = "stop asked"
+SHIPPED = "shipped out"
+REFUNDED = "refunded"
+REFUSED = "decline"
+CANCELLED = "cancel"
+
+HOLDING = frozenset({AWAITING, SHIPPING, STOPPING, SHIPPED})
+
+INIT = ()
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    actions = []
+
+    def move(new_status, action=None):
+        orders[number] = new_status
+        if action is not None:
+            actions.append((action, number))
+
+    if kind == "order":
+        if status is None:
+            if any(s in HOLDING for s in orders.values()):
+                move(REFUSED, "decline")
+            else:
+                move(AWAITING, "bill")
+
+    elif kind == "payment":
+        if status == AWAITING:
+            move(SHIPPING, "ship")
+        elif status in (None, REFUSED, CANCELLED):
+            move(REFUNDED, "refund")
+
+    elif kind == "cancel":
+        if status == AWAITING:
+            move(CANCELLED)
+        elif status == SHIPPING:
+            move(STOPPING, "stop")
+
+    elif kind == "shipped":
+        if status in (SHIPPING, STOPPING):
+            move(SHIPPED)
+
+    elif kind == "stopped":
+        if status == STOPPING:
+            move(REFUNDED, "refund")
+
+    elif kind == "returned":
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            move(REFUNDED, "refund")
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return tuple(orders.items()), actions

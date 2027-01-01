@@ -1,0 +1,55 @@
+```python
+# state は (番号, 状況) の組を並べたタプル。状況は次のどれか。
+#   "支払待ち"  支払いのページを見せた（品物を押さえている）
+#   "取消"      払う前に取り消された
+#   "出荷待ち"  出荷を頼んだ（品物を押さえている）
+#   "中止待ち"  中止を頼んだ（倉庫の返事が来るまで品物を押さえている）
+#   "出荷済"    品物は客の手にある
+#   "返金済"    代金を返した
+#   "断り"      注文を断った
+
+INIT = ()
+
+# この状況の注文が一つでもあれば、品物は新しい注文に回せない
+_HOLDING = frozenset({"支払待ち", "出荷待ち", "中止待ち", "出荷済"})
+
+# (出来事, いまの状況) -> (次の状況, 指示)
+_TRANSITIONS = {
+    ("入金", "支払待ち"): ("出荷待ち", "出荷"),
+    ("入金", "取消"): ("返金済", "返金"),
+    ("取消", "支払待ち"): ("取消", None),
+    ("取消", "出荷待ち"): ("中止待ち", "中止"),
+    ("出荷済", "出荷待ち"): ("出荷済", None),
+    # 中止が間に合わなかった。客は品物を受け取るので返金しない
+    ("出荷済", "中止待ち"): ("出荷済", None),
+    ("中止済", "中止待ち"): ("返金済", "返金"),
+    ("返品", "出荷済"): ("返金済", "返金"),
+    # 返品の知らせが、出荷済の知らせより先に届くこともある
+    ("返品", "出荷待ち"): ("返金済", "返金"),
+    ("返品", "中止待ち"): ("返金済", "返金"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+
+    if kind == "注文":
+        if status is not None:
+            return state, []
+        if _HOLDING.isdisjoint(orders.values()):
+            orders[number] = "支払待ち"
+            action = "請求"
+        else:
+            orders[number] = "断り"
+            action = "断り"
+    else:
+        # 表に無い組み合わせ（重複した知らせや、遅れて届いた知らせ）は無視する
+        if (kind, status) not in _TRANSITIONS:
+            return state, []
+        orders[number], action = _TRANSITIONS[kind, status]
+
+    actions = [] if action is None else [(action, number)]
+    return tuple(orders.items()), actions
+```

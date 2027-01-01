@@ -1,0 +1,3 @@
+def reserve(me):
+    ok = yield ("swap", "seat", None, me)
+    return ok

@@ -1,0 +1,69 @@
+```python
+# state は (番号, 状態) の組の frozenset。番号ごとに状態は一つ。
+#
+# 請求中 : 支払いのページを見せた。品物を押さえている
+# 出荷中 : 代金を受け取り、出荷を頼んだ
+# 中止中 : 出荷の中止を頼み、倉庫の返事を待っている
+# 出荷済 : 品物は客の手元にある
+# 未払終 : 払われないまま終わった(断り、または支払い前の取消)
+# 返金済 : 代金を返した
+
+INIT = frozenset()
+
+# この状態の注文があるあいだ、品物は次の客に売れない
+_ITEM_TAKEN = ("請求中", "出荷中", "中止中", "出荷済")
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if any(s in _ITEM_TAKEN for s in orders.values()):
+                orders[number] = "未払終"
+                commands.append(("断り", number))
+            else:
+                orders[number] = "請求中"
+                commands.append(("請求", number))
+
+    elif kind == "入金":
+        # ほかの状態で届くのは、同じ知らせの繰り返しなので何もしない
+        if status == "請求中":
+            orders[number] = "出荷中"
+            commands.append(("出荷", number))
+        elif status == "未払終":
+            orders[number] = "返金済"
+            commands.append(("返金", number))
+
+    elif kind == "取消":
+        if status == "請求中":
+            orders[number] = "未払終"
+        elif status == "出荷中":
+            # もう送り出されているかもしれないので、返金は返事を待つ
+            orders[number] = "中止中"
+            commands.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていた場合(返金済)は何もしない
+        if status in ("出荷中", "中止中"):
+            orders[number] = "出荷済"
+
+    elif kind == "中止済":
+        if status == "中止中":
+            orders[number] = "返金済"
+            commands.append(("返金", number))
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある
+        if status in ("出荷中", "中止中", "出荷済"):
+            orders[number] = "返金済"
+            commands.append(("返金", number))
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return frozenset(orders.items()), commands
+```

@@ -1,0 +1,19 @@
+```python
+def reserve(me):
+    # まず自分の名前を候補として書く
+    yield ("書く", "候補", me)
+
+    # すでに締め切られていたら取れない
+    closed = yield ("読む", "締切")
+    if closed:
+        return False
+    yield ("書く", "締切", True)
+
+    # その間にほかの人が候補を上書きしていたら取れない
+    candidate = yield ("読む", "候補")
+    if candidate != me:
+        return False
+
+    yield ("書く", "席", me)
+    return True
+```

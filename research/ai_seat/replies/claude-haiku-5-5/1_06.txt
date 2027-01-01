@@ -1,0 +1,28 @@
+INIT = ("free",)
+
+
+def step(state, event):
+    event_, person = event
+
+    if state[0] == "free":
+        if event_ == "request":
+            return ("awaiting payment", person), [("page", person)]
+        if event_ == "payment":
+            return state, [("refund", person)]
+        return state, []
+
+    if state[0] == "awaiting payment":
+        holder = state[1]
+        if event_ == "payment":
+            if person == holder:
+                return ("ticketed", holder), [("ticket", holder)]
+            return state, [("refund", person)]
+        if event_ == "timeout":
+            if person == holder:
+                return INIT, []
+            return state, []
+        return state, []
+
+    if event_ == "payment":
+        return state, [("refund", person)]
+    return state, []

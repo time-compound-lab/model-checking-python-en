@@ -1,0 +1,97 @@
+```python
+# 状態は、書き換えられない値（タプル・文字列）だけで作る。
+# INIT は、注文がまだ一つもない状態。
+# 状態は ((注文番号, 注文の状態), ...) のタプル。
+
+INIT = ()
+
+# 注文の状態
+WAITING_PAYMENT = "請求中"                          # 支払い待ち。品物を押さえている
+SHIP_REQUESTED = "出荷依頼中"                       # 入金済。倉庫の返事待ち。品物を押さえている
+CANCEL_REQUESTED = "中止依頼中"                     # 客が取消。倉庫の返事待ち。品物の所在は不明
+SHIPPED = "出荷済"                                 # 品物は客の手元にある
+REFUNDED_AWAIT_SHIP = "返金済・出荷済の知らせ待ち"  # 返品済み。倉庫の返事待ち
+REFUNDED = "返金済"                                # 終わり
+CLOSED = "未払いで終了"                            # 断り、または支払い前の取消。終わり
+
+# 品物が倉庫に無い、または誰かに押さえられている状態
+OCCUPYING = frozenset({WAITING_PAYMENT, SHIP_REQUESTED, CANCEL_REQUESTED, SHIPPED})
+
+
+def _status(state, n):
+    for order_id, status in state:
+        if order_id == n:
+            return status
+    return None
+
+
+def _with(state, n, status):
+    if _status(state, n) is None:
+        return state + ((n, status),)
+    return tuple((i, status if i == n else s) for i, s in state)
+
+
+def _is_free(state):
+    # 倉庫に品物があり、どの注文にも押さえられていないか
+    return not any(s in OCCUPYING for _, s in state)
+
+
+def step(state, event):
+    kind, n = event
+    cur = _status(state, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if _is_free(state):
+            return _with(state, n, WAITING_PAYMENT), [("請求", n)]
+        return _with(state, n, CLOSED), [("断り", n)]
+
+    if kind == "入金":
+        if cur is None:
+            # 知らない注文の代金が払われた。払った客に返す
+            return _with(state, n, REFUNDED), [("返金", n)]
+        if cur == CLOSED:
+            # 断った、または取り消した注文の代金。品物は送らないので返す
+            return _with(state, n, REFUNDED), [("返金", n)]
+        if cur == WAITING_PAYMENT:
+            return _with(state, n, SHIP_REQUESTED), [("出荷", n)]
+        # 二重の入金、または処理済みの注文は何もしない
+        return state, []
+
+    if kind == "取消":
+        if cur == WAITING_PAYMENT:
+            # 押さえを外す。開いたままの支払いページでの入金は、上の CLOSED 扱いで返金になる
+            return _with(state, n, CLOSED), []
+        if cur == SHIP_REQUESTED:
+            return _with(state, n, CANCEL_REQUESTED), [("中止", n)]
+        # 出荷済の品物は取り戻せないので、何もしない
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            return _with(state, n, SHIPPED), []
+        if cur == REFUNDED_AWAIT_SHIP:
+            # 返品より後に届いた出荷済の知らせ。もう片づいている
+            return _with(state, n, REFUNDED), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == CANCEL_REQUESTED:
+            # 品物は倉庫に残った。代金を返す
+            return _with(state, n, REFUNDED), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur == SHIPPED:
+            # 返ってきた品物は棚に戻り、代金は返す
+            return _with(state, n, REFUNDED), [("返金", n)]
+        if cur in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            # 出荷済の知らせより先に返品が届いた。
+            # 品物は出荷されて戻ったので、代金を返し、棚に戻す。
+            # 遅れて届く出荷済の知らせは、上の REFUNDED_AWAIT_SHIP で受け流す。
+            return _with(state, n, REFUNDED_AWAIT_SHIP), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")
+```

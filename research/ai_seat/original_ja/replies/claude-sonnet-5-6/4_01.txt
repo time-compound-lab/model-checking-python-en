@@ -1,0 +1,34 @@
+```python
+# state = (券を持つ人, 時間切れを待っている人, 使っていない支払いのページを持つ人の集合)
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    holder, waiting, unpaid = state
+    kind, person = event
+
+    if kind == "申込":
+        # ページは一人につき一度しか発行しない。
+        # 案内するのは券が未発行の間だけで、誰かが払った後は必ず券の持ち主がいる。
+        # そのため、支払い済みの人に再び案内することはない。
+        if holder is None and waiting is None and person not in unpaid:
+            return (holder, person, unpaid | {person}), []
+        return state, []
+
+    if kind == "入金":
+        # 未使用のページがない人の入金は、同じ知らせの再送。
+        if person not in unpaid:
+            return state, []
+        unpaid = unpaid - {person}
+        if holder is None:
+            # 時間切れの後の入金でも、席が空いていれば先着で渡す。
+            return (person, None, unpaid), [("発券", person)]
+        return (holder, waiting, unpaid), [("返金", person)]
+
+    if kind == "時間切れ":
+        if person == waiting:
+            return (holder, None, unpaid), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")
+```

@@ -1,0 +1,80 @@
+```python
+INIT = (1, ())
+
+UNPAID = "unpaid"
+SHIP_REQ = "ship_req"
+CANCEL_REQ = "cancel_req"
+CANCELLED = "cancelled"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+RETURNED = "returned"
+REJECTED = "rejected"
+
+HOLDING = (UNPAID, SHIP_REQ, CANCEL_REQ)
+
+
+def _status(orders, oid):
+    for k, s in orders:
+        if k == oid:
+            return s
+    return None
+
+
+def _with_status(orders, oid, status):
+    if _status(orders, oid) is None:
+        return orders + ((oid, status),)
+    return tuple((k, status if k == oid else s) for k, s in orders)
+
+
+def _held(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, oid = event
+    cur = _status(orders, oid)
+    actions = []
+
+    if kind == "注文":
+        if cur is None:
+            if stock - _held(orders) > 0:
+                orders = _with_status(orders, oid, UNPAID)
+                actions.append(("請求", oid))
+            else:
+                orders = _with_status(orders, oid, REJECTED)
+                actions.append(("断り", oid))
+
+    elif kind == "入金":
+        if cur == UNPAID:
+            orders = _with_status(orders, oid, SHIP_REQ)
+            actions.append(("出荷", oid))
+        elif cur == CANCELLED:
+            orders = _with_status(orders, oid, REFUNDED)
+            actions.append(("返金", oid))
+
+    elif kind == "取消":
+        if cur == UNPAID:
+            orders = _with_status(orders, oid, CANCELLED)
+        elif cur == SHIP_REQ:
+            orders = _with_status(orders, oid, CANCEL_REQ)
+            actions.append(("中止", oid))
+
+    elif kind == "出荷済":
+        if cur in (SHIP_REQ, CANCEL_REQ):
+            stock -= 1
+            orders = _with_status(orders, oid, SHIPPED)
+
+    elif kind == "中止済":
+        if cur == CANCEL_REQ:
+            orders = _with_status(orders, oid, REFUNDED)
+            actions.append(("返金", oid))
+
+    elif kind == "返品":
+        if cur == SHIPPED:
+            stock += 1
+            orders = _with_status(orders, oid, RETURNED)
+            actions.append(("返金", oid))
+
+    return (stock, orders), actions
+```

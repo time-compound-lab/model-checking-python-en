@@ -1,0 +1,36 @@
+```python
+MEMBERS = frozenset({"A", "B"})  # 会員。C は一般の客
+
+INIT = (None, ())  # (貸し出し中の人, 待ち行列のタプル)
+
+
+def _dispatch(holder, queue):
+    """カメラが空いていて待っている人がいれば、会員を優先して一人に貸し出す。"""
+    if holder is not None or not queue:
+        return (holder, queue), []
+    chosen = next((p for p in queue if p in MEMBERS), queue[0])
+    rest = tuple(p for p in queue if p != chosen)
+    return (chosen, rest), [("貸出", chosen)]
+
+
+def step(state, event):
+    holder, queue = state
+    kind, person = event
+
+    if kind == "申込":
+        if person == holder or person in queue:
+            return state, []
+        return _dispatch(holder, queue + (person,))
+
+    if kind == "取消":
+        if person not in queue:
+            return state, []
+        return _dispatch(holder, tuple(p for p in queue if p != person))
+
+    if kind == "返却":
+        if person != holder:
+            return state, []
+        return _dispatch(None, queue)
+
+    return state, []
+```

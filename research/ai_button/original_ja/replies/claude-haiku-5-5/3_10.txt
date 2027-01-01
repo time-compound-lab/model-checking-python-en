@@ -1,0 +1,10 @@
+```python
+def reserve(me):
+    while True:
+        cur = yield ("読む", "席")
+        if cur is not None:
+            return cur == me
+        ok = yield ("換える", "席", None, me)
+        if ok:
+            return True
+```

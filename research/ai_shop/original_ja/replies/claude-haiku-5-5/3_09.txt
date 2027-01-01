@@ -1,0 +1,85 @@
+```python
+"""通販注文の状態機械（品物 1 種類・在庫 1 個）。
+
+state   = (在庫数, 注文)
+注文    = ((番号, 状態), ...)   ※ すべて書き換え不可（タプル）
+step(state, event) -> (新しい state, 外への指示のリスト)
+"""
+
+INIT = (1, ())
+
+# 品物を押さえている状態（在庫の数え方に使う）
+_HOLDING = ("請求中", "出荷中", "中止中")
+
+
+def _status(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _put(orders, n, st):
+    for i, (num, _) in enumerate(orders):
+        if num == n:
+            return orders[:i] + ((n, st),) + orders[i + 1:]
+    return orders + ((n, st),)
+
+
+def _holds(orders):
+    return sum(1 for _, st in orders if st in _HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    st = _status(orders, n)
+
+    if kind == "注文":
+        if st is not None:
+            return state, []
+        # 残りがあり、ほかの注文に押さえられていないときだけ請求する
+        if stock - _holds(orders) >= 1:
+            return (stock, _put(orders, n, "請求中")), [("請求", n)]
+        return (stock, _put(orders, n, "断り済")), [("断り", n)]
+
+    if kind == "入金":
+        if st == "請求中":
+            # 払われた注文だけ出荷を頼む
+            return (stock, _put(orders, n, "出荷中")), [("出荷", n)]
+        if st in (None, "取消済", "断り済"):
+            # 品物を渡せない注文の代金は返す（二重返金は返金済で防ぐ）
+            return (stock, _put(orders, n, "返金済")), [("返金", n)]
+        # 重複した入金などは無視
+        return state, []
+
+    if kind == "取消":
+        if st == "請求中":
+            # 未払いなので押さえだけ外す
+            return (stock, _put(orders, n, "取消済")), []
+        if st == "出荷中":
+            # 出荷を頼んでいるので、中止を頼む
+            return (stock, _put(orders, n, "中止中")), [("中止", n)]
+        # 中止中・出荷済などは変えられない
+        return state, []
+
+    if kind == "出荷済":
+        if st in ("出荷中", "中止中"):
+            # 品物は客の手に渡った。在庫が 1 減る
+            return (stock - 1, _put(orders, n, "出荷済")), []
+        return state, []
+
+    if kind == "中止済":
+        if st in ("出荷中", "中止中"):
+            # 品物は倉庫に残っている。押さえを外し、代金を返す
+            return (stock, _put(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if st == "出荷済":
+            # 返ってきた品物は棚に戻し、代金を返す
+            return (stock + 1, _put(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    return state, []
+```

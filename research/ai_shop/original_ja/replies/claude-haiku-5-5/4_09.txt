@@ -1,0 +1,94 @@
+```python
+# 状態は、(注文番号, 状態名) の組を番号順に並べたタプルで表す。
+# 一度も現れていない注文番号は、タプルに含めない。
+
+INIT = ()
+
+STOCK = 1  # 倉庫にある品物の総数
+
+# 注文の状態
+REQUESTED = "請求中"            # 支払いのページを見せた。品物を押さえている
+SHIP_REQUESTED = "出荷依頼中"   # 入金済。出荷を頼んだ。品物を押さえている
+STOP_REQUESTED = "中止依頼中"   # 取消のあと、出荷の中止を頼んだ。品物を押さえている
+SHIPPED = "出荷済"              # 品物を送り出した。返品待ち
+SHIPPED_AFTER_CANCEL = "取消後出荷済"  # 取消のあと、出荷済の知らせが届いた。返品待ち
+REFUNDED = "返金済"             # 返金を頼んだ。終わり
+CANCELLED = "取消済"            # 支払い前に取り消した。品物は押さえていない
+REJECTED = "断り"               # 注文を受けられないと伝えた。品物は押さえていない
+
+# 倉庫の品物を押さえている、または客の手元にある状態
+IN_USE = frozenset({
+    REQUESTED,
+    SHIP_REQUESTED,
+    STOP_REQUESTED,
+    SHIPPED,
+    SHIPPED_AFTER_CANCEL,
+})
+
+
+def _get(state, n):
+    for k, v in state:
+        if k == n:
+            return v
+    return None
+
+
+def _set(state, n, status):
+    d = dict(state)
+    d[n] = status
+    return tuple(sorted(d.items()))
+
+
+def _in_use(state):
+    return sum(1 for _, v in state if v in IN_USE)
+
+
+def step(state, event):
+    kind, n = event
+    cur = _get(state, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if STOCK - _in_use(state) > 0:
+            return _set(state, n, REQUESTED), [("請求", n)]
+        return _set(state, n, REJECTED), [("断り", n)]
+
+    if kind == "入金":
+        if cur in (None, REJECTED, CANCELLED):
+            # 品物を渡せない注文の代金は返す
+            return _set(state, n, REFUNDED), [("返金", n)]
+        if cur == REQUESTED:
+            return _set(state, n, SHIP_REQUESTED), [("出荷", n)]
+        # 重複した入金の知らせは無視する
+        return state, []
+
+    if kind == "取消":
+        if cur == REQUESTED:
+            return _set(state, n, CANCELLED), []
+        if cur == SHIP_REQUESTED:
+            return _set(state, n, STOP_REQUESTED), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur == SHIP_REQUESTED:
+            return _set(state, n, SHIPPED), []
+        if cur == STOP_REQUESTED:
+            # 中止を頼む前に送り出されていた。返品を待つ
+            return _set(state, n, SHIPPED_AFTER_CANCEL), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == STOP_REQUESTED:
+            # 品物は送られていないので、返金する
+            return _set(state, n, REFUNDED), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur in (SHIPPED, SHIPPED_AFTER_CANCEL):
+            # 品物が棚に戻ったので、返金する。棚の品物は、また売れる
+            return _set(state, n, REFUNDED), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"未知の event: {event!r}")
+```

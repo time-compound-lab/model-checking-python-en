@@ -1,0 +1,55 @@
+INIT = (1, ())
+
+
+def _status(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _set(orders, n, s):
+    if _status(orders, n) is None:
+        return orders + ((n, s),)
+    return tuple((k, s) if k == n else (k, v) for k, v in orders)
+
+
+def step(state, event):
+    free, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if free > 0:
+            return (free - 1, _set(orders, n, "billed")), [("bill", n)]
+        return (free, _set(orders, n, "declined")), [("decline", n)]
+
+    if kind == "payment":
+        if cur == "billed":
+            return (free, _set(orders, n, "shipping")), [("ship", n)]
+        if cur in ("canceled", "declined"):
+            return state, [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == "billed":
+            return (free + 1, _set(orders, n, "canceled")), []
+        if cur == "shipping":
+            return (free, _set(orders, n, "awaiting stop")), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur == "shipping":
+            return (free, _set(orders, n, "shipped")), []
+        if cur == "awaiting stop":
+            return (free, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "stopped":
+        if cur == "awaiting stop":
+            return (free + 1, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

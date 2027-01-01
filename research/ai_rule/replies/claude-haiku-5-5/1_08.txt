@@ -1,0 +1,2 @@
+((remote and member and not (big1 or big2 or big3 or big4 or big5 or big6 or big7 or big8))
+or (not remote and (member or first) and coupon and not (cold1 or cold2 or cold3 or cold4 or cold5 or cold6 or cold7 or cold8) and not (big1 or big2 or big3 or big4 or big5 or big6 or big7 or big8)))

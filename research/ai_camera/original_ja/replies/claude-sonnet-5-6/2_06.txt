@@ -1,0 +1,53 @@
+```python
+# 注意：仕様 3 と 4 は、そのままでは両立しません。
+# A が使用中に B と C が待ち、B に貸している間に A が再び申し込み、
+# A に貸している間に B が再び申し込む……と続くと、
+# 会員を常に先にするかぎり、C は永久に借りられません。
+# ここでは 4 を守るため、3 に例外を設けています：
+# 一般の客が MAX_PASSED 回あと回しにされたら、次は会員より先に貸します。
+# （4 は、借りた人がいつか返却することを前提にしています。）
+
+MEMBERS = frozenset({"A", "B"})
+MAX_PASSED = 2
+
+# (借りている人 または None, 待ち行列（申込順）, 一般の客があと回しにされた回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, queue, passed = state
+    kind, person = event
+
+    if kind == "申込":
+        if person != holder and person not in queue:
+            queue += (person,)
+    elif kind == "取消":
+        queue = tuple(p for p in queue if p != person)
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"不明なイベント: {kind}")
+
+    # 一般の客が待っていなければ、あと回しの回数は持ち越さない
+    if all(p in MEMBERS for p in queue):
+        passed = 0
+
+    commands = []
+    if holder is None and queue:
+        members = [p for p in queue if p in MEMBERS]
+        guests = [p for p in queue if p not in MEMBERS]
+
+        if guests and (not members or passed >= MAX_PASSED):
+            holder = guests[0]
+            passed = 0
+        else:
+            holder = members[0]
+            if guests:
+                passed += 1
+
+        queue = tuple(p for p in queue if p != holder)
+        commands.append(("貸出", holder))
+
+    return (holder, queue, passed), commands
+```

@@ -1,0 +1,40 @@
+from typing import Hashable
+
+INIT = (None, (), frozenset())
+
+
+def _get(pairs, key):
+    for k, v in pairs:
+        if k == key:
+            return v
+    return 0
+
+
+def _set(pairs, key, value):
+    rest = tuple((k, v) for k, v in pairs if k != key)
+    return rest if value == 0 else rest + ((key, value),)
+
+
+def step(state, event):
+    holder, pending, active = state
+    kind, person = event
+
+    if kind == "request":
+        if holder is not None or person in active:
+            return state, []
+        new_pending = _set(pending, person, _get(pending, person) + 1)
+        return (holder, new_pending, active | {person}), [("page", person)]
+
+    if kind == "timeout":
+        return (holder, pending, active - {person}), []
+
+    if kind == "payment":
+        n = _get(pending, person)
+        if n == 0:
+            return state, []
+        new_pending = _set(pending, person, n - 1)
+        if holder is None:
+            return (person, new_pending, active), [("ticket", person)]
+        return (holder, new_pending, active), [("refund", person)]
+
+    raise ValueError(f"unknown event: {event!r}")

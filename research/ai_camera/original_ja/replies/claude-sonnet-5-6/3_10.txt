@@ -1,0 +1,44 @@
+```python
+MEMBERS = ("A", "B")
+GUEST = "C"
+MAX_MEMBER_STREAK = 2
+
+# (借りている人, 申込順の待ち行列, 一般の客の待ち中に会員へ貸した回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, waiting, streak = state
+    kind, person = event
+
+    if kind == "申込":
+        if person != holder and person not in waiting:
+            waiting += (person,)
+    elif kind == "取消":
+        waiting = tuple(p for p in waiting if p != person)
+        if person == GUEST:
+            streak = 0
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    commands = []
+    if holder is None and waiting:
+        holder = _choose(waiting, streak)
+        waiting = tuple(p for p in waiting if p != holder)
+        if holder == GUEST:
+            streak = 0
+        elif GUEST in waiting:
+            streak += 1
+        commands.append(("貸出", holder))
+
+    return (holder, waiting, streak), commands
+
+
+def _choose(waiting, streak):
+    if GUEST in waiting and streak >= MAX_MEMBER_STREAK:
+        return GUEST
+    return next((p for p in waiting if p in MEMBERS), waiting[0])
+```

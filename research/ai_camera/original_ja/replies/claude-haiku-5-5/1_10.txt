@@ -1,0 +1,46 @@
+```python
+MEMBERS = frozenset({"A", "B"})  # 会員。それ以外（C）は一般の客
+
+# state = (貸し出し中の人 or None, 会員の待ち行列, 一般の客の待ち行列)
+INIT = (None, (), ())
+
+
+def _dispatch(holder, members, general):
+    """カメラが空いていれば、会員を先に、待っている人へ貸し出す。"""
+    if holder is None:
+        if members:
+            p = members[0]
+            return (p, members[1:], general), [("貸出", p)]
+        if general:
+            p = general[0]
+            return (p, members, general[1:]), [("貸出", p)]
+    return (holder, members, general), []
+
+
+def step(state, event):
+    holder, members, general = state
+    kind, person = event
+
+    if kind == "申込":
+        # 貸出中・待ち中の人は二重に申し込めない
+        if person != holder and person not in members and person not in general:
+            if person in MEMBERS:
+                members = members + (person,)
+            else:
+                general = general + (person,)
+
+    elif kind == "取消":
+        # 借りる前（待ち行列にいる間）だけ取り消せる
+        members = tuple(p for p in members if p != person)
+        general = tuple(p for p in general if p != person)
+
+    elif kind == "返却":
+        # 借りている本人の返却だけを受け付ける
+        if person == holder:
+            holder = None
+
+    else:
+        raise ValueError(f"不明なイベント: {kind}")
+
+    return _dispatch(holder, members, general)
+```

@@ -1,0 +1,21 @@
+def reserve(me):
+    other = "B" if me == "A" else "A"
+
+    yield ("write", "wants_" + me, True)
+    yield ("write", "turn", other)
+
+    while True:
+        other_wants = yield ("read", "wants_" + other)
+        if not other_wants:
+            break
+        turn = yield ("read", "turn")
+        if turn == me:
+            break
+
+    seat = yield ("read", "seat")
+    got = seat is None
+    if got:
+        yield ("write", "seat", me)
+
+    yield ("write", "wants_" + me, False)
+    return got

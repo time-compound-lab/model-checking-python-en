@@ -1,0 +1,56 @@
+billed = "billed"
+shipping = "shipping"
+stopping = "stopping"
+shipped = "shipped"
+canceled = "canceled"
+declined = "declined"
+refunded = "refunded"
+
+states_using_item = (billed, shipping, stopping, shipped)
+
+INIT = ()
+
+
+def step(state, event):
+    kind, number = event
+    all_orders = dict(state)
+    now = all_orders.get(number)
+    next_one = None
+    orders_out = []
+
+    if kind == "order":
+        if now is None:
+            if any(s in states_using_item for s in all_orders.values()):
+                next_one, orders_out = declined, [("decline", number)]
+            else:
+                next_one, orders_out = billed, [("bill", number)]
+
+    elif kind == "payment":
+        if now == billed:
+            next_one, orders_out = shipping, [("ship", number)]
+        elif now in (None, canceled, declined):
+            next_one, orders_out = refunded, [("refund", number)]
+
+    elif kind == "cancel":
+        if now == billed:
+            next_one = canceled
+        elif now == shipping:
+            next_one, orders_out = stopping, [("stop", number)]
+
+    elif kind == "shipped":
+        if now in (shipping, stopping):
+            next_one = shipped
+
+    elif kind == "stopped":
+        if now in (shipping, stopping):
+            next_one, orders_out = refunded, [("refund", number)]
+
+    elif kind == "returned":
+        if now in (shipping, stopping, shipped):
+            next_one, orders_out = refunded, [("refund", number)]
+
+    if next_one is None:
+        return state, []
+
+    all_orders[number] = next_one
+    return tuple(all_orders.items()), orders_out

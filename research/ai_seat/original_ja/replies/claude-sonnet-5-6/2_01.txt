@@ -1,0 +1,39 @@
+```python
+# state = (支払い待ちの人 or None, 券を持つ人 or None, 案内済みの人々, 入金済みの人々)
+INIT = (None, None, frozenset(), frozenset())
+
+
+def step(state, event):
+    holder, owner, guided, paid = state
+    kind, person = event
+    actions = []
+
+    if kind == "申込":
+        # 案内は一人につき一度だけ。
+        # 入金の知らせには支払いを区別する番号がないので、二度案内すると、
+        # 再送された知らせと二回目の支払いを見分けられない。
+        # 時間切れになった人は、前に案内されたページでそのまま払える。
+        if owner is None and holder is None and person not in guided:
+            holder = person
+            guided = guided | {person}
+            actions.append(("案内", person))
+
+    elif kind == "入金":
+        # 一人が払えるのは一回だけなので、二度目以降の知らせは再送。
+        if person not in paid:
+            paid = paid | {person}
+            if owner is None:
+                # 時間切れ後の入金でも、席が売れていなければ券を渡す。
+                # ほかの人が支払い待ちでも、先に払った人を優先する。
+                owner = person
+                holder = None
+                actions.append(("発券", person))
+            else:
+                actions.append(("返金", person))
+
+    elif kind == "時間切れ":
+        if holder == person:
+            holder = None
+
+    return (holder, owner, guided, paid), actions
+```

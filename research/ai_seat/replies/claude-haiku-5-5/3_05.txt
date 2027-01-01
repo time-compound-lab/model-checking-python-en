@@ -1,0 +1,30 @@
+INIT = (None, None, ())
+
+
+def step(state, event):
+    sold, holder, seen = state
+    kind = event[0]
+
+    if kind == "request":
+        person = event[1]
+        if sold is None and holder is None:
+            return (sold, person, seen), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        person, number = event[1], event[2]
+        key = (person, number)
+        if key in seen:
+            return state, []
+        seen = seen + (key,)
+        if sold is None and holder == person:
+            return (person, None, seen), [("ticket", person)]
+        return (sold, holder, seen), [("refund", person)]
+
+    if kind == "timeout":
+        person = event[1]
+        if holder == person:
+            return (sold, None, seen), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

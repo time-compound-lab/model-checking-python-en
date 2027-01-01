@@ -1,0 +1,37 @@
+```python
+INIT = ("空き",)
+
+
+def step(state, event):
+    kind, who = event
+    tag = state[0]
+
+    if tag == "空き":
+        if kind == "申込":
+            return ("支払い待ち", who), [("案内", who)]
+        if kind == "入金":
+            return state, [("返金", who)]
+        return state, []
+
+    if tag == "支払い待ち":
+        holder = state[1]
+        if kind == "申込":
+            if who == holder:
+                return state, [("案内", who)]
+            return state, []
+        if kind == "入金":
+            if who == holder:
+                return ("発券済", holder), [("発券", holder)]
+            return state, [("返金", who)]
+        if kind == "時間切れ":
+            if who == holder:
+                return INIT, []
+            return state, []
+
+    if tag == "発券済":
+        if kind == "入金":
+            return state, [("返金", who)]
+        return state, []
+
+    raise ValueError(f"不明な状態または事象: {state!r}, {event!r}")
+```

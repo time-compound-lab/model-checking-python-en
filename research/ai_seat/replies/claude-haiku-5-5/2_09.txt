@@ -1,0 +1,33 @@
+from typing import Optional, Tuple, FrozenSet, List
+
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    holder, status, invoices = state
+    kind, person = event
+
+    if kind == "request":
+        if holder is None:
+            return (person, "waiting", invoices | {person}), [("page", person)]
+        if holder == person and status == "waiting":
+            return state, [("page", person)]
+        return state, []
+
+    if kind == "timeout":
+        if holder == person and status == "waiting":
+            return (None, None, invoices), []
+        return state, []
+
+    if kind == "payment":
+        if person not in invoices:
+            return state, []
+
+        invoices = invoices - {person}
+
+        if holder is None or holder == person:
+            return (person, "ticketed", invoices), [("ticket", person)]
+
+        return (holder, status, invoices), [("refund", person)]
+
+    raise ValueError(f"unknown event: {kind}")

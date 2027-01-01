@@ -1,0 +1,21 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+
+    # 自分が手続き中であることを示し、相手に順番を譲る(ピーターソンのアルゴリズム)
+    yield ("書く", "手続き中:" + me, True)
+    yield ("書く", "順番", other)
+
+    # 相手が手続き中で、かつ相手の番である間は待つ
+    while (yield ("読む", "手続き中:" + other)):
+        if (yield ("読む", "順番")) != other:
+            break
+
+    # ここに同時に入れるのは一人だけ
+    got = (yield ("読む", "席")) is None
+    if got:
+        yield ("書く", "席", me)
+
+    yield ("書く", "手続き中:" + me, False)
+    return got
+```

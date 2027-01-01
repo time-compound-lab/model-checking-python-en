@@ -1,0 +1,68 @@
+INIT = (1, (), ())
+
+
+def step(state, event):
+    stock, orders_t, queue = state
+    orders = dict(orders_t)
+    kind, no = event
+    status = orders.get(no)
+    actions = []
+
+    def reserved():
+        return any(s in ("shipping", "stopping") for s in orders.values())
+
+    def ship(n):
+        orders[n] = "shipping"
+        actions.append(("ship", n))
+
+    def refund(n):
+        orders[n] = "refunded"
+        actions.append(("refund", n))
+
+    if kind == "order":
+        if status is None:
+            if stock > 0 and not reserved():
+                orders[no] = "billed"
+                actions.append(("bill", no))
+            else:
+                orders[no] = "void"
+                actions.append(("decline", no))
+
+    elif kind == "payment":
+        if status == "billed":
+            if stock == 0:
+                refund(no)
+            elif reserved():
+                orders[no] = "waiting"
+                queue += (no,)
+            else:
+                ship(no)
+        elif status in (None, "void"):
+            refund(no)
+
+    elif kind == "cancel":
+        if status in (None, "billed"):
+            orders[no] = "void"
+        elif status == "waiting":
+            queue = tuple(n for n in queue if n != no)
+            refund(no)
+        elif status == "shipping":
+            orders[no] = "stopping"
+            actions.append(("stop", no))
+
+    elif kind == "shipped":
+        if status in ("shipping", "stopping"):
+            orders[no] = "shipped"
+            stock -= 1
+            for n in queue:
+                refund(n)
+            queue = ()
+
+    elif kind == "stopped":
+        if status == "stopping":
+            refund(no)
+            if queue:
+                ship(queue[0])
+                queue = queue[1:]
+
+    return (stock, tuple(orders.items()), queue), actions

@@ -1,0 +1,50 @@
+```python
+MEMBERS = frozenset({"A", "B"})
+MAX_MEMBER_STREAK = 2  # 一般の客が待っている間に、会員へ貸し出せる回数
+
+# (借りている人 or None, 待っている人(申込順), 一般の客を待たせて会員に貸した回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, waiting, streak = state
+    kind, person = event
+
+    if kind == "申込":
+        if person != holder and person not in waiting:
+            waiting = waiting + (person,)
+    elif kind == "取消":
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    # 一般の客が待っていなければ、数え直す
+    if all(p in MEMBERS for p in waiting):
+        streak = 0
+
+    actions = []
+    if holder is None and waiting:
+        holder, waiting, streak = _lend(waiting, streak)
+        actions.append(("貸出", holder))
+
+    return (holder, waiting, streak), actions
+
+
+def _lend(waiting, streak):
+    """次に借りる人を選び、(借りる人, 残りの待ち, 新しい回数) を返す。"""
+    members = [p for p in waiting if p in MEMBERS]
+    guests = [p for p in waiting if p not in MEMBERS]
+
+    if members and not (guests and streak >= MAX_MEMBER_STREAK):
+        chosen = members[0]
+        streak = streak + 1 if guests else 0
+    else:
+        chosen = guests[0]
+        streak = 0
+
+    rest = tuple(p for p in waiting if p != chosen)
+    return chosen, rest, streak
+```

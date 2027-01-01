@@ -1,0 +1,46 @@
+INIT = ("free", None, frozenset())
+
+
+def _get(ledger, p):
+    for q, rec in ledger:
+        if q == p:
+            return rec
+    return (0, 0, 0, 0)
+
+
+def _put(ledger, p, rec):
+    return frozenset({(q, r) for q, r in ledger if q != p} | {(p, rec)})
+
+
+def step(state, event):
+    status, holder, ledger = state
+    kind, p = event
+    guides, paid, tickets, refunds = _get(ledger, p)
+
+    if kind == "request":
+        if status != "free":
+            return state, []
+        ledger = _put(ledger, p, (guides + 1, paid, tickets, refunds))
+        return ("on hold", p, ledger), [("page", p)]
+
+    if kind == "timeout":
+        if status == "on hold" and holder == p:
+            return ("free", None, ledger), []
+        return state, []
+
+    if kind == "payment":
+        if guides == 0:
+            return state, []
+        guides -= 1
+        paid += 1
+
+        if status == "free" or (status == "on hold" and holder == p):
+            tickets += 1
+            ledger = _put(ledger, p, (guides, paid, tickets, refunds))
+            return ("sold", p, ledger), [("ticket", p)]
+
+        refunds += 1
+        ledger = _put(ledger, p, (guides, paid, tickets, refunds))
+        return (status, holder, ledger), [("refund", p)]
+
+    return state, []

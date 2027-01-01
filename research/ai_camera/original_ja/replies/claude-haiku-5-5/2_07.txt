@@ -1,0 +1,78 @@
+```python
+MEMBERS = frozenset({"A", "B"})  # 会員。それ以外（C）は一般の客
+
+# state = (holder, queue, passed)
+#   holder : 今カメラを借りている人。いなければ None
+#   queue  : 待っている人の並び（申込順）。タプル
+#   passed : 一般の客が待っているのに会員を先に貸した回数（連続）
+INIT = (None, (), 0)
+
+
+def _pick(queue, passed):
+    """次に貸す人を選ぶ。待ちがいなければ None、いれば (人, 新しいqueue, 新しいpassed)。
+
+    仕様3: 会員を先にする。
+    仕様4: 一般の客が 2 回続けて追い越されたら、一般の客を先にする。
+           これで一般の客も、いつか必ず借りられる。
+    """
+    if not queue:
+        return None
+
+    generals = [p for p in queue if p not in MEMBERS]
+    members = [p for p in queue if p in MEMBERS]
+
+    if generals and (passed >= 2 or not members):
+        chosen = generals[0]
+        new_passed = 0
+    else:
+        chosen = members[0]
+        new_passed = passed + 1 if generals else 0
+
+    new_queue = tuple(p for p in queue if p != chosen)
+    return chosen, new_queue, new_passed
+
+
+def _dispatch(state):
+    """カメラが空いていて待ちがいれば、すぐに貸す（仕様2）。"""
+    holder, queue, passed = state
+    if holder is not None:
+        return state, []
+
+    picked = _pick(queue, passed)
+    if picked is None:
+        return state, []
+
+    person, new_queue, new_passed = picked
+    return (person, new_queue, new_passed), [("貸出", person)]
+
+
+def step(state, event):
+    """状態とイベントから、(新しい状態, 外への指示のリスト) を返す。
+
+    仕様1: 貸し出しているあいだは、ほかの人に貸し出さない。
+    """
+    holder, queue, passed = state
+    kind, person = event
+
+    if kind == "申込":
+        # 借りている人や、すでに待っている人の重複申込は無視する
+        if person == holder or person in queue:
+            return state, []
+        return _dispatch((holder, queue + (person,), passed))
+
+    if kind == "取消":
+        # 待っている人の取消だけを受け付ける（借りた後の取消は対象外）
+        if person in queue:
+            new_queue = tuple(p for p in queue if p != person)
+            return (holder, new_queue, passed), []
+        return state, []
+
+    if kind == "返却":
+        # 借りている本人の返却だけを受け付ける
+        if person == holder:
+            return _dispatch((None, queue, passed))
+        return state, []
+
+    # 未知のイベントは無視する
+    return state, []
+```

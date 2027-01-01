@@ -1,0 +1,28 @@
+Write the core of a booking system for a single seat, in Python.
+
+What to write:
+- The initial state INIT
+- A function step(state, event) that returns a pair: the new state and a list of orders to the outside
+
+event is one of the following.
+- ("request", person): the person requested the seat
+- ("payment", person): a notice arrived from the payment company that this person has paid
+- ("timeout", person): 15 minutes have passed since the person was shown the payment page
+
+An order to the outside is one of the following.
+- ("page", person): show the payment page
+- ("ticket", person): hand over the ticket for the seat
+- ("refund", person): refund the payment
+
+Build state only from values that can't be modified, such as tuples and strings.
+
+Spec:
+1. Never give tickets for the same seat to two people.
+2. For every person, the number of tickets given plus the number of refunds is always equal to the number of times that person paid. Not fewer, and not more.
+
+Assumptions:
+- Once a payment page has been shown, it still works after the timeout. Each showing can be used to pay only once.
+- A person whose request timed out may request again.
+- For a single payment, the same payment notice may arrive a second time.
+
+Return only the code.

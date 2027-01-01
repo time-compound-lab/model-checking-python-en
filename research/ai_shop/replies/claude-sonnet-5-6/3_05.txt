@@ -1,0 +1,67 @@
+INIT = ()
+
+billed = "billed"
+ended_unpaid = "ended unpaid"
+ship_asked = "ship asked"
+stop_asked = "stop asked"
+shipped = "shipped"
+refunded = "refunded"
+
+item_in_use = (ship_asked, stop_asked, shipped)
+
+
+def _status(state, number):
+    for n, status in state:
+        if n == number:
+            return status
+    return None
+
+
+def _set(state, number, status):
+    return tuple(p for p in state if p[0] != number) + ((number, status),)
+
+
+def _available(state):
+    return not any(status in item_in_use for _, status in state)
+
+
+def step(state, event):
+    kind, number = event
+    status = _status(state, number)
+    new_status = None
+    commands = []
+
+    if kind == "order":
+        if status is None:
+            if _available(state):
+                new_status, commands = billed, [("bill", number)]
+            else:
+                new_status, commands = ended_unpaid, [("decline", number)]
+
+    elif kind == "payment":
+        if status == billed and _available(state):
+            new_status, commands = ship_asked, [("ship", number)]
+        elif status in (billed, ended_unpaid, None):
+            new_status, commands = refunded, [("refund", number)]
+
+    elif kind == "cancel":
+        if status == billed:
+            new_status = ended_unpaid
+        elif status == ship_asked:
+            new_status, commands = stop_asked, [("stop", number)]
+
+    elif kind == "shipped":
+        if status in (ship_asked, stop_asked):
+            new_status = shipped
+
+    elif kind == "stopped":
+        if status in (ship_asked, stop_asked):
+            new_status, commands = refunded, [("refund", number)]
+
+    elif kind == "returned":
+        if status in item_in_use:
+            new_status, commands = refunded, [("refund", number)]
+
+    if new_status is not None:
+        state = _set(state, number, new_status)
+    return state, commands

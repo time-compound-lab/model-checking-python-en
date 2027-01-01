@@ -1,0 +1,82 @@
+INIT = ()
+
+STOCK = 1
+
+REQUESTED = "billed"
+SHIP_REQUESTED = "ship asked"
+STOP_REQUESTED = "stop asked"
+SHIPPED = "shipped"
+SHIPPED_AFTER_CANCEL = "shipped after cancel"
+REFUNDED = "refunded"
+CANCELLED = "canceled"
+REJECTED = "decline"
+
+IN_USE = frozenset({
+    REQUESTED,
+    SHIP_REQUESTED,
+    STOP_REQUESTED,
+    SHIPPED,
+    SHIPPED_AFTER_CANCEL,
+})
+
+
+def _get(state, n):
+    for k, v in state:
+        if k == n:
+            return v
+    return None
+
+
+def _set(state, n, status):
+    d = dict(state)
+    d[n] = status
+    return tuple(sorted(d.items()))
+
+
+def _in_use(state):
+    return sum(1 for _, v in state if v in IN_USE)
+
+
+def step(state, event):
+    kind, n = event
+    cur = _get(state, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if STOCK - _in_use(state) > 0:
+            return _set(state, n, REQUESTED), [("bill", n)]
+        return _set(state, n, REJECTED), [("decline", n)]
+
+    if kind == "payment":
+        if cur in (None, REJECTED, CANCELLED):
+            return _set(state, n, REFUNDED), [("refund", n)]
+        if cur == REQUESTED:
+            return _set(state, n, SHIP_REQUESTED), [("ship", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == REQUESTED:
+            return _set(state, n, CANCELLED), []
+        if cur == SHIP_REQUESTED:
+            return _set(state, n, STOP_REQUESTED), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur == SHIP_REQUESTED:
+            return _set(state, n, SHIPPED), []
+        if cur == STOP_REQUESTED:
+            return _set(state, n, SHIPPED_AFTER_CANCEL), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == STOP_REQUESTED:
+            return _set(state, n, REFUNDED), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if cur in (SHIPPED, SHIPPED_AFTER_CANCEL):
+            return _set(state, n, REFUNDED), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

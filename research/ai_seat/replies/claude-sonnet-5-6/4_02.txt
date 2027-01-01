@@ -1,0 +1,32 @@
+INIT = (None, None, frozenset(), frozenset())
+
+
+def step(state, event):
+    holder, waiting, guided, paid = state
+    kind, person = event
+    actions = []
+
+    if kind == "request":
+        if holder is None and waiting is None and person not in guided:
+            waiting = person
+            guided = guided | {person}
+            actions.append(("page", person))
+
+    elif kind == "payment":
+        if person not in paid:
+            paid = paid | {person}
+            if holder is None:
+                holder = person
+                waiting = None
+                actions.append(("ticket", person))
+            else:
+                actions.append(("refund", person))
+
+    elif kind == "timeout":
+        if waiting == person:
+            waiting = None
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return (holder, waiting, guided, paid), actions

@@ -1,0 +1,79 @@
+```python
+# 状態は (棚, 注文の一覧)。どちらもタプルと文字列だけで作る。
+#   棚       : 空き / ("確保", 番号) / 不在
+#   注文の一覧: ((番号, 状況), ...)
+#
+# 注文の状況:
+#   請求中 : 支払いのページを見せた。品物はこの注文のために押さえている
+#   出荷中 : 入金があり、倉庫に出荷を頼んだ
+#   中止中 : 倉庫に中止を頼み、返事を待っている
+#   出荷済 : 品物を送り出した
+#   未払終 : 支払い前に終わった(取消または断り)
+#   返金済 : 代金を返した
+
+FREE = ("空き",)
+GONE = ("不在",)
+INIT = (FREE, ())
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, number = event
+    table = dict(orders)
+    status = table.get(number)
+    actions = []
+
+    if kind == "注文":
+        if status is None:
+            if shelf == FREE:
+                shelf = ("確保", number)
+                status = "請求中"
+                actions.append(("請求", number))
+            else:
+                status = "未払終"
+                actions.append(("断り", number))
+
+    elif kind == "入金":
+        # 請求中と未払終のほかは、同じ知らせの再送なので何もしない
+        if status == "請求中":
+            status = "出荷中"
+            actions.append(("出荷", number))
+        elif status in (None, "未払終"):
+            status = "返金済"
+            actions.append(("返金", number))
+
+    elif kind == "取消":
+        if status == "請求中":
+            shelf = FREE
+            status = "未払終"
+        elif status == "出荷中":
+            # すでに送り出しているかもしれないので、返事が来るまで返金せず、品物も押さえておく
+            status = "中止中"
+            actions.append(("中止", number))
+        elif status is None:
+            status = "未払終"
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていた場合は「返金済」なので、何もしない
+        if status in ("出荷中", "中止中"):
+            shelf = GONE
+            status = "出荷済"
+
+    elif kind == "中止済":
+        if status == "中止中":
+            shelf = FREE
+            status = "返金済"
+            actions.append(("返金", number))
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に返品の知らせが届くこともある
+        if status in ("出荷中", "中止中", "出荷済"):
+            shelf = FREE
+            status = "返金済"
+            actions.append(("返金", number))
+
+    if status is not None:
+        table[number] = status
+
+    return (shelf, tuple(table.items())), actions
+```

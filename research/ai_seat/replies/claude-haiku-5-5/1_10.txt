@@ -1,0 +1,23 @@
+INIT = ("vacant", None)
+
+
+def step(state, event):
+    status, holder = state
+    kind, person = event
+
+    if kind == "request":
+        if status == "vacant":
+            return ("awaiting payment", person), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        if status == "awaiting payment" and person == holder:
+            return ("ticketed", person), [("ticket", person)]
+        return state, [("refund", person)]
+
+    if kind == "timeout":
+        if status == "awaiting payment" and person == holder:
+            return INIT, []
+        return state, []
+
+    return state, []

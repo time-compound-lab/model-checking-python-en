@@ -1,0 +1,39 @@
+```python
+MEMBERS = ("A", "B")  # 会員。それ以外（"C"）は一般の客
+
+# state = (貸し出し中の人 or None, 待ち行列のタプル)
+INIT = (None, ())
+
+
+def _dispatch(holder, queue):
+    if holder is not None or not queue:
+        return (holder, queue), []
+
+    # 会員を先に選ぶ。同じ区分の中では到着順
+    members = [p for p in queue if p in MEMBERS]
+    chosen = members[0] if members else queue[0]
+    rest = tuple(p for p in queue if p != chosen)
+    return (chosen, rest), [("貸出", chosen)]
+
+
+def step(state, event):
+    holder, queue = state
+    kind, person = event
+
+    if kind == "申込":
+        if person == holder or person in queue:
+            return state, []
+        queue = queue + (person,)
+
+    elif kind == "取消":
+        queue = tuple(p for p in queue if p != person)
+
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+
+    else:
+        raise ValueError(f"不明なイベント: {kind}")
+
+    return _dispatch(holder, queue)
+```

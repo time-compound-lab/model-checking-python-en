@@ -1,0 +1,67 @@
+```python
+INIT = (1, frozenset())  # (棚にある数, frozenset の {(注文番号, 状態)})
+
+# 棚の品物を押さえている状態
+_HOLDING = frozenset({"請求中", "出荷依頼中", "中止依頼中"})
+
+
+def _status(orders, n):
+    for oid, st in orders:
+        if oid == n:
+            return st
+    return None
+
+
+def _with(orders, n, st):
+    return frozenset({(oid, s) for oid, s in orders if oid != n} | {(n, st)})
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+    held = sum(1 for _, s in orders if s in _HOLDING)
+    free = shelf - held  # 押さえていない在庫。不変条件により 0 以上
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if free > 0:
+            return (shelf, _with(orders, n, "請求中")), [("請求", n)]
+        return (shelf, _with(orders, n, "断り済")), [("断り", n)]
+
+    if kind == "入金":
+        if cur == "請求中":
+            return (shelf, _with(orders, n, "出荷依頼中")), [("出荷", n)]
+        if cur in ("取消済", "断り済"):
+            # 取り消し後、または受け付けていない注文の入金は返金する。1回だけ。
+            return (shelf, _with(orders, n, "返金済")), [("返金", n)]
+        return state, []  # 重複など
+
+    if kind == "取消":
+        if cur == "請求中":
+            return (shelf, _with(orders, n, "取消済")), []
+        if cur == "出荷依頼中":
+            return (shelf, _with(orders, n, "中止依頼中")), [("中止", n)]
+        return state, []  # 出荷済以降は返品で扱う
+
+    if kind == "出荷済":
+        if cur in ("出荷依頼中", "中止依頼中"):
+            # 品物が倉庫から出た。棚の数と押さえの数が両方 1 減る
+            return (shelf - 1, _with(orders, n, "出荷済")), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == "中止依頼中":
+            # 出荷されなかった。押さえは外れ、代金を返す
+            return (shelf, _with(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur == "出荷済":
+            # 品物が棚に戻る。代金を返し、品物は再び売れる
+            return (shelf + 1, _with(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    return state, []
+```

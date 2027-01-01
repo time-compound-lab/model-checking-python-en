@@ -1,0 +1,17 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+
+    # ピーターソンのアルゴリズムで、席の確認と書き込みを一人ずつ行う
+    yield ("書く", "希望:" + me, True)
+    yield ("書く", "番", other)
+    while (yield ("読む", "希望:" + other)) and (yield ("読む", "番")) == other:
+        pass
+
+    got = (yield ("読む", "席")) is None
+    if got:
+        yield ("書く", "席", me)
+
+    yield ("書く", "希望:" + me, False)
+    return got
+```

@@ -1,0 +1,78 @@
+```python
+# 状態: (倉庫にある数, ((番号, 注文の状態), ...))
+# すべて書き換えられない値（int, str, タプル）だけで作る。
+
+ST_WAIT_PAY = "支払待ち"      # 請求済み。品物を1つ押さえている
+ST_CANCELLED = "取消"         # 入金前に取り消された。押さえは解放済み
+ST_REJECTED = "断り"          # 受けられなかった。押さえなし
+ST_SHIP_REQ = "出荷依頼中"    # 入金済み。出荷を頼んだ。品物を押さえている
+ST_CANCEL_REQ = "中止依頼中"  # 出荷後に取消。中止を頼んだ。品物を押さえている
+ST_SHIPPED = "出荷済"         # 客の手に渡った
+ST_REFUNDED = "返金済"        # 返金を出した（終了）
+ST_RETURNED = "返品済"        # 返品され、返金を出した（終了）
+
+HOLDING = frozenset({ST_WAIT_PAY, ST_SHIP_REQ, ST_CANCEL_REQ})
+
+INIT = (1, ())
+
+
+def _status(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _set(orders, num, status):
+    if any(n == num for n, _ in orders):
+        return tuple((n, status if n == num else s) for n, s in orders)
+    return orders + ((num, status),)
+
+
+def _held(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, num = event
+    cur = _status(orders, num)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock - _held(orders) > 0:
+            return (stock, _set(orders, num, ST_WAIT_PAY)), [("請求", num)]
+        return (stock, _set(orders, num, ST_REJECTED)), [("断り", num)]
+
+    if kind == "入金":
+        if cur == ST_WAIT_PAY:
+            return (stock, _set(orders, num, ST_SHIP_REQ)), [("出荷", num)]
+        if cur in (ST_CANCELLED, ST_REJECTED, None):
+            return (stock, _set(orders, num, ST_REFUNDED)), [("返金", num)]
+        return state, []
+
+    if kind == "取消":
+        if cur == ST_WAIT_PAY:
+            return (stock, _set(orders, num, ST_CANCELLED)), []
+        if cur == ST_SHIP_REQ:
+            return (stock, _set(orders, num, ST_CANCEL_REQ)), [("中止", num)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (ST_SHIP_REQ, ST_CANCEL_REQ):
+            return (stock - 1, _set(orders, num, ST_SHIPPED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == ST_CANCEL_REQ:
+            return (stock, _set(orders, num, ST_REFUNDED)), [("返金", num)]
+        return state, []
+
+    if kind == "返品":
+        if cur == ST_SHIPPED:
+            return (stock + 1, _set(orders, num, ST_RETURNED)), [("返金", num)]
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")
+```

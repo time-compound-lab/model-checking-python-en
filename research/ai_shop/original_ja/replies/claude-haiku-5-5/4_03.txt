@@ -1,0 +1,85 @@
+```python
+"""通販注文の状態機械（品物 1 種類・在庫 1 個）。
+
+state = (shelf, holder, orders)
+  shelf  : 倉庫の棚にある個数（0 または 1）
+  holder : 品物を押さえている注文番号（なければ None）
+  orders : frozenset of (注文番号, 状態)
+"""
+
+INIT = (1, None, frozenset())
+
+# 注文の状態
+ASKED = "請求中"        # 支払いのページを見せた。品物を押さえている
+CANCELED = "取消済"     # 客が取り消した。品物は押さえていない（ページは開いたまま）
+SHIPPING = "出荷依頼中"  # 代金が払われ、出荷を頼んだ
+STOPPING = "中止依頼中"  # 取り消されたので、出荷の中止を頼んだ
+SHIPPED = "出荷済"      # 品物を送り出した
+REFUNDED = "返金済"     # 返金の指示を出した（終わり）
+REJECTED = "断り"       # 注文を受けられないと伝えた
+
+
+def _status(orders, n):
+    for k, v in orders:
+        if k == n:
+            return v
+    return None
+
+
+def _with(orders, n, status):
+    return frozenset({(k, v) for k, v in orders if k != n} | {(n, status)})
+
+
+def step(state, event):
+    shelf, holder, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []  # 同じ注文の重複は無視
+        if shelf == 1 and holder is None:
+            return (shelf, n, _with(orders, n, ASKED)), [("請求", n)]
+        return (shelf, holder, _with(orders, n, REJECTED)), [("断り", n)]
+
+    if kind == "入金":
+        if cur == ASKED:
+            # holder は既に n。出荷を頼んでも、ほかの注文には渡らない
+            return (shelf, holder, _with(orders, n, SHIPPING)), [("出荷", n)]
+        if cur == CANCELED:
+            # 取り消したあとに払われた。品物は送らず返金する
+            return (shelf, holder, _with(orders, n, REFUNDED)), [("返金", n)]
+        return state, []  # 重複した入金などは無視
+
+    if kind == "取消":
+        if cur == ASKED:
+            # 払われる前なら、押さえを外すだけ
+            return (shelf, None, _with(orders, n, CANCELED)), []
+        if cur == SHIPPING:
+            # 出荷を頼み済みなので、中止を頼む。結果は倉庫の知らせで決まる
+            return (shelf, holder, _with(orders, n, STOPPING)), [("中止", n)]
+        return state, []  # 取消できない状態、または取消済み
+
+    if kind == "出荷済":
+        if cur in (SHIPPING, STOPPING):
+            # 中止より先に送り出されていた場合も、客は品物を受け取る
+            return (shelf - 1, None, _with(orders, n, SHIPPED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == STOPPING:
+            # 取り消しが通ったので、品物は棚に残り、返金する
+            return (shelf, None, _with(orders, n, REFUNDED)), [("返金", n)]
+        if cur == SHIPPING:
+            # 客は取り消していないので、返金で済ませず、出荷を頼み直す
+            return state, [("出荷", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur == SHIPPED:
+            # 返ってきた品物は棚に戻し、代金を返す
+            return (1, None, _with(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"未知のイベント: {event!r}")
+```

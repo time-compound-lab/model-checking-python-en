@@ -1,0 +1,81 @@
+```python
+"""通販の注文を受けるしくみの中心(品物は 1 種類、在庫は 1 個)。
+
+state は (在庫あり, ((番号, 状況), ...)) の形のタプル。
+
+状況:
+    "未払"    支払いのページを見せた。まだ払われていない
+    "取消"    払われる前に取り消された
+    "断り"    注文を断った
+    "出荷中"  出荷を頼んで、知らせを待っている
+    "中止中"  中止も頼んで、知らせを待っている
+    "発送"    品物は客に送り出された
+    "返金"    代金を返した(この注文はこれで終わり)
+
+品物を押さえるのは、支払いのページを見せた時ではなく、代金が払われた時。
+"""
+
+INIT = (True, ())
+
+# 倉庫の品物を押さえている状況
+HOLDING = ("出荷中", "中止中")
+
+
+def step(state, event):
+    """新しい状態と、外への指示のリストを返す。"""
+    in_stock, entries = state
+    kind, number = event
+    orders = dict(entries)
+    status = orders.get(number)
+    free = in_stock and not any(s in HOLDING for s in orders.values())
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if free:
+                orders[number] = "未払"
+                commands.append(("請求", number))
+            else:
+                orders[number] = "断り"
+                commands.append(("断り", number))
+
+    elif kind == "入金":
+        # 出荷中、中止中、発送、返金の注文への入金は、同じ知らせの再送
+        if status == "未払" and free:
+            orders[number] = "出荷中"
+            commands.append(("出荷", number))
+        elif status in (None, "未払", "取消", "断り"):
+            # 取り消し済み、または品物がもう押さえられないので返す
+            orders[number] = "返金"
+            commands.append(("返金", number))
+
+    elif kind == "取消":
+        if status == "未払":
+            orders[number] = "取消"
+        elif status == "出荷中":
+            # もう送り出されているかもしれないので、返金は知らせを待つ
+            orders[number] = "中止中"
+            commands.append(("中止", number))
+
+    elif kind == "出荷済":
+        if status in HOLDING:
+            orders[number] = "発送"
+            in_stock = False
+
+    elif kind == "中止済":
+        if status in HOLDING:
+            orders[number] = "返金"
+            commands.append(("返金", number))
+
+    elif kind == "返品":
+        # 返品の知らせが、出荷済の知らせより先に届くこともある
+        if status == "発送" or status in HOLDING:
+            orders[number] = "返金"
+            in_stock = True
+            commands.append(("返金", number))
+
+    else:
+        raise ValueError(f"不明なイベントです: {kind!r}")
+
+    return (in_stock, tuple(orders.items())), commands
+```

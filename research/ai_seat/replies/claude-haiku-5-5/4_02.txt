@@ -1,0 +1,28 @@
+INIT = (None, None, ())
+
+
+def step(state, event):
+    holder, waiting, open_pages = state
+    kind, person = event
+
+    if kind == "request":
+        if holder is not None or waiting is not None:
+            return state, []
+        new_open = open_pages if person in open_pages else open_pages + (person,)
+        return (holder, person, new_open), [("page", person)]
+
+    if kind == "timeout":
+        if waiting == person:
+            return (holder, None, open_pages), []
+        return state, []
+
+    if kind == "payment":
+        if person not in open_pages:
+            return state, []
+        new_open = tuple(p for p in open_pages if p != person)
+        new_waiting = None if waiting == person else waiting
+        if holder is None:
+            return (person, new_waiting, new_open), [("ticket", person)]
+        return (holder, new_waiting, new_open), [("refund", person)]
+
+    return state, []

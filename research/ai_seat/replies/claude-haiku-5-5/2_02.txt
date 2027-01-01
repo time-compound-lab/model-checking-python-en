@@ -1,0 +1,52 @@
+INIT = (("free",), frozenset(), frozenset(), frozenset())
+
+
+def _get(table, p):
+    for k, v in table:
+        if k == p:
+            return v
+    return 0
+
+
+def _set(table, p, v):
+    rest = [(k, x) for k, x in table if k != p]
+    return frozenset(rest + ([(p, v)] if v else []))
+
+
+def _add(table, p, d):
+    return _set(table, p, _get(table, p) + d)
+
+
+def step(state, event):
+    seat, pages, paid, done = state
+    kind, p = event
+    out = []
+
+    if kind == "request":
+        if seat[0] == "sold" or (seat[0] == "held" and seat[1] != p):
+            return state, []
+        seat = ("held", p)
+        if _get(pages, p) == 0:
+            pages = _add(pages, p, 1)
+        out.append(("page", p))
+
+    elif kind == "timeout":
+        if seat == ("held", p):
+            seat = ("free",)
+
+    elif kind == "payment":
+        if _get(pages, p) == 0:
+            return state, []
+        pages = _add(pages, p, -1)
+        paid = _add(paid, p, 1)
+        if seat[0] == "free" or seat == ("held", p):
+            seat = ("sold", p)
+            out.append(("ticket", p))
+        else:
+            out.append(("refund", p))
+        done = _add(done, p, 1)
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return (seat, pages, paid, done), out

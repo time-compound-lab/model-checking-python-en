@@ -1,0 +1,43 @@
+from typing import FrozenSet, List, Optional, Tuple
+
+vacant = "vacant"
+on_hold = "on hold"
+sold = "sold"
+
+State = Tuple[str, Optional[str], FrozenSet[str]]
+Action = Tuple[str, str]
+
+INIT: State = (vacant, None, frozenset())
+
+
+def step(state: State, event: tuple) -> Tuple[State, List[Action]]:
+    status, holder, seen = state
+    kind = event[0]
+
+    if kind == "request":
+        person = event[1]
+        if status == vacant:
+            return (on_hold, person, seen), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        _, person, number = event
+        if number in seen:
+            return state, []
+        seen = seen | {number}
+
+        if status == sold:
+            return (sold, holder, seen), [("refund", person)]
+
+        if status == vacant or holder == person:
+            return (sold, person, seen), [("ticket", person)]
+
+        return (on_hold, holder, seen), [("refund", person)]
+
+    if kind == "timeout":
+        person = event[1]
+        if status == on_hold and holder == person:
+            return (vacant, None, seen), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

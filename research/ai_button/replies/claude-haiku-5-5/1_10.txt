@@ -1,0 +1,47 @@
+def _wait_until(key, pred):
+    while True:
+        v = yield ("read", key)
+        if pred(v):
+            return
+
+
+def _wait_flag_off(name):
+    while True:
+        v = yield ("read", ("flag", name))
+        if not v:
+            return
+
+
+def reserve(me):
+    while True:
+        members = yield ("read", "participants")
+        if members is None:
+            members = ()
+        if me not in members:
+            yield ("write", "participants", members + (me,))
+
+        yield ("write", ("flag", me), True)
+        yield ("write", "x", me)
+        if (yield ("read", "y")) is not None:
+            yield ("write", ("flag", me), False)
+            yield from _wait_until("y", lambda v: v is None)
+            continue
+
+        yield ("write", "y", me)
+        if (yield ("read", "x")) != me:
+            yield ("write", ("flag", me), False)
+            for j in (yield ("read", "participants")) or ():
+                if j != me:
+                    yield from _wait_flag_off(j)
+            if (yield ("read", "y")) != me:
+                yield from _wait_until("y", lambda v: v is None)
+                continue
+
+        seat = yield ("read", "seat")
+        won = seat is None
+        if won:
+            yield ("write", "seat", me)
+
+        yield ("write", "y", None)
+        yield ("write", ("flag", me), False)
+        return won

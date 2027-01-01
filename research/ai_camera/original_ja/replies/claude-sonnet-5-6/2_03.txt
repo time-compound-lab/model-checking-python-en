@@ -1,0 +1,46 @@
+**仕様 3 と 4 は、同時には満たせません。** A が借りている間に B が申し込み、B が借りている間に A がまた申し込む、と繰り返すと、会員を必ず先にする限り C は永久に借りられません。
+
+下のコードは 4 を守るために 3 を一部緩め、**C が会員に 2 回先を越されたら、次は C に貸します**。3 を厳密に優先する場合は `LIMIT = float("inf")` にしてください（C が借りられないことがあります）。
+
+```python
+MEMBERS = ("A", "B")
+LIMIT = 2  # 一般の客が会員に先を越される回数の上限
+
+# (借りている人 or None, 待ち行列(申込順), 一般の客が先を越された回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, queue, skipped = state
+    kind, person = event
+
+    if kind == "申込" and person != holder and person not in queue:
+        queue += (person,)
+    elif kind == "取消" and person in queue:
+        queue = tuple(p for p in queue if p != person)
+        if person not in MEMBERS:
+            skipped = 0
+    elif kind == "返却" and person == holder:
+        holder = None
+    else:
+        return state, []  # 当てはまらない event は無視する
+
+    if holder is not None or not queue:
+        return (holder, queue, skipped), []
+
+    members = [p for p in queue if p in MEMBERS]
+    guests = [p for p in queue if p not in MEMBERS]
+
+    if members and (not guests or skipped < LIMIT):
+        holder = members[0]
+        if guests:
+            skipped += 1
+    else:
+        holder = guests[0]
+        skipped = 0
+
+    queue = tuple(p for p in queue if p != holder)
+    return (holder, queue, skipped), [("貸出", holder)]
+```
+
+4 は、借りた人がいつかは返却することを前提にしています。

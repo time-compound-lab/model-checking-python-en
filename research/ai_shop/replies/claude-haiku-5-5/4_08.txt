@@ -1,0 +1,66 @@
+INIT = (1, ())
+
+REQ = "billed"
+CANCELLED = "canceled"
+REJECTED = "declined"
+PAID = "ship asked"
+CANCEL_WAIT = "stop asked"
+SHIPPED = "shipped"
+RETURNED = "return received"
+REFUNDED = "refunded"
+
+
+def _get(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _put(orders, num, status):
+    rest = tuple((n, s) for n, s in orders if n != num)
+    return tuple(sorted(rest + ((num, status),), key=lambda p: p[0]))
+
+
+def step(state, event):
+    free, orders = state
+    kind, num = event
+    status = _get(orders, num)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if free > 0:
+            return (free - 1, _put(orders, num, REQ)), [("bill", num)]
+        return (free, _put(orders, num, REJECTED)), [("decline", num)]
+
+    if kind == "payment":
+        if status == REQ:
+            return (free, _put(orders, num, PAID)), [("ship", num)]
+        if status in (CANCELLED, REJECTED, None):
+            return (free, _put(orders, num, REFUNDED)), [("refund", num)]
+        return state, []
+
+    if kind == "cancel":
+        if status == REQ:
+            return (free + 1, _put(orders, num, CANCELLED)), []
+        if status == PAID:
+            return (free, _put(orders, num, CANCEL_WAIT)), [("stop", num)]
+        return state, []
+
+    if kind == "shipped":
+        if status in (PAID, CANCEL_WAIT):
+            return (free, _put(orders, num, SHIPPED)), []
+        return state, []
+
+    if kind == "stopped":
+        if status in (PAID, CANCEL_WAIT):
+            return (free + 1, _put(orders, num, REFUNDED)), [("refund", num)]
+        return state, []
+
+    if kind == "returned":
+        if status == SHIPPED:
+            return (free + 1, _put(orders, num, RETURNED)), [("refund", num)]
+        return state, []
+
+    return state, []

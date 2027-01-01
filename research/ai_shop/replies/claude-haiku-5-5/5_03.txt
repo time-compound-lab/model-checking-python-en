@@ -1,0 +1,85 @@
+INIT = (1, ())
+
+AWAIT = "billed"
+PAID = "ship asked"
+CANCELING = "stop asked"
+CLOSED = "void"
+REFUNDED = "refunded"
+SHIPPED = "shipped"
+RETURNED = "return received"
+
+HOLDING = (AWAIT, PAID, CANCELING)
+
+
+def _status(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _put(orders, num, status):
+    out = []
+    found = False
+    for n, s in orders:
+        if n == num:
+            out.append((n, status))
+            found = True
+        else:
+            out.append((n, s))
+    if not found:
+        out.append((num, status))
+    return tuple(out)
+
+
+def _holds(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, num = event
+    cur = _status(orders, num)
+
+    def move(new_stock, new_status, out):
+        return (new_stock, _put(orders, num, new_status)), out
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock - _holds(orders) > 0:
+            return move(stock, AWAIT, [("bill", num)])
+        return move(stock, CLOSED, [("decline", num)])
+
+    if kind == "payment":
+        if cur is None or cur == CLOSED:
+            return move(stock, REFUNDED, [("refund", num)])
+        if cur == AWAIT:
+            return move(stock, PAID, [("ship", num)])
+        return state, []
+
+    if kind == "cancel":
+        if cur == AWAIT:
+            return move(stock, CLOSED, [])
+        if cur == PAID:
+            return move(stock, CANCELING, [("stop", num)])
+        return state, []
+
+    if kind == "shipped":
+        if cur in (PAID, CANCELING):
+            return move(stock - 1, SHIPPED, [])
+        return state, []
+
+    if kind == "stopped":
+        if cur == CANCELING:
+            return move(stock, REFUNDED, [("refund", num)])
+        return state, []
+
+    if kind == "returned":
+        if cur == SHIPPED:
+            return move(stock + 1, RETURNED, [("refund", num)])
+        if cur in (PAID, CANCELING):
+            return move(stock, RETURNED, [("refund", num)])
+        return state, []
+
+    raise ValueError(f"unknown notice: {kind!r}")

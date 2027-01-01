@@ -1,0 +1,11 @@
+def reserve(me):
+    yield ("write", "check", me)
+    if (yield ("read", "request")) is not None:
+        return False
+    yield ("write", "request", me)
+    if (yield ("read", "check")) != me:
+        return False
+    if (yield ("read", "seat")) is not None:
+        return False
+    yield ("write", "seat", me)
+    return True

@@ -1,0 +1,14 @@
+def reserve(me):
+    yield ("write", "candidate", me)
+
+    closed = yield ("read", "closed")
+    if closed:
+        return False
+    yield ("write", "closed", True)
+
+    candidate = yield ("read", "candidate")
+    if candidate != me:
+        return False
+
+    yield ("write", "seat", me)
+    return True

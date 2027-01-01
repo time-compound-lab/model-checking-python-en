@@ -1,0 +1,7 @@
+def reserve(me):
+    current = yield ("read", "seat")
+    if current is not None:
+        return current == me
+
+    ok = yield ("swap", "seat", None, me)
+    return ok

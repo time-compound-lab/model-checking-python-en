@@ -1,0 +1,74 @@
+```python
+INIT = (1, ())  # (倉庫の在庫数, ((注文番号, 状態), ...))
+
+請求中 = "請求中"      # 支払い待ち。品物を押さえている
+出荷依頼 = "出荷依頼"    # 払い済み。出荷を頼んだ
+中止依頼 = "中止依頼"    # 払い済み。出荷の中止を頼んだ。倉庫の返事待ち
+出荷済 = "出荷済"       # 品物を送り出した
+取消済 = "取消済"       # 払う前に取り消された
+断り済 = "断り済"       # 注文を受けなかった
+返金済 = "返金済"       # 返金を頼んだ（最終状態）
+
+押さえ中 = {請求中, 出荷依頼, 中止依頼}
+
+
+def _get(orders, no):
+    for n, s in orders:
+        if n == no:
+            return s
+    return None
+
+
+def _set(orders, no, status):
+    if _get(orders, no) is None:
+        return orders + ((no, status),)
+    return tuple((n, status) if n == no else (n, s) for n, s in orders)
+
+
+def _押さえ数(orders):
+    return sum(1 for _, s in orders if s in 押さえ中)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, no = event
+    cur = _get(orders, no)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock - _押さえ数(orders) > 0:
+            return (stock, _set(orders, no, 請求中)), [("請求", no)]
+        return (stock, _set(orders, no, 断り済)), [("断り", no)]
+
+    if kind == "入金":
+        if cur == 請求中:
+            return (stock, _set(orders, no, 出荷依頼)), [("出荷", no)]
+        if cur in (None, 取消済, 断り済):
+            return (stock, _set(orders, no, 返金済)), [("返金", no)]
+        return state, []
+
+    if kind == "取消":
+        if cur == 請求中:
+            return (stock, _set(orders, no, 取消済)), []
+        if cur == 出荷依頼:
+            return (stock, _set(orders, no, 中止依頼)), [("中止", no)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (出荷依頼, 中止依頼):
+            return (stock - 1, _set(orders, no, 出荷済)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == 中止依頼:
+            return (stock, _set(orders, no, 返金済)), [("返金", no)]
+        return state, []
+
+    if kind == "返品":
+        if cur == 出荷済:
+            return (stock + 1, _set(orders, no, 返金済)), [("返金", no)]
+        return state, []
+
+    return state, []
+```

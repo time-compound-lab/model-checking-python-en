@@ -1,0 +1,41 @@
+```python
+from typing import Hashable, FrozenSet, List, Optional, Tuple
+
+# state = (券を持つ人 or None, 未使用の支払いページを持つ人の集合, 時間切れを待っている人の集合)
+State = Tuple[Optional[Hashable], FrozenSet[Hashable], FrozenSet[Hashable]]
+Event = Tuple[str, Hashable]
+Action = Tuple[str, Hashable]
+
+INIT: State = (None, frozenset(), frozenset())
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Action]]:
+    holder, pages, waiting = state
+    kind, person = event
+
+    if kind == "申込":
+        # 既に未使用のページがある人、または席がふさがっている、または待ちの人がいる場合は何もしない
+        if person in pages or holder is not None or waiting:
+            return state, []
+        new_state = (holder, pages | {person}, waiting | {person})
+        return new_state, [("案内", person)]
+
+    if kind == "入金":
+        # 未使用のページがない人からの知らせ（同じ知らせの再送など）は無視する
+        if person not in pages:
+            return state, []
+        pages = pages - {person}
+        waiting = waiting - {person}
+        # 1 回の入金につき、発券か返金のどちらか一方だけを必ず行う
+        if holder is None:
+            return (person, pages, waiting), [("発券", person)]
+        return (holder, pages, waiting), [("返金", person)]
+
+    if kind == "時間切れ":
+        # ページ自体は使えるままにして、待ちだけを解除する
+        if person not in waiting:
+            return state, []
+        return (holder, pages, waiting - {person}), []
+
+    raise ValueError(f"未知のイベントです: {kind!r}")
+```

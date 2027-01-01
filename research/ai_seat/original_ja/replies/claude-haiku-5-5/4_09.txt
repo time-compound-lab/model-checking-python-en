@@ -1,0 +1,67 @@
+```python
+INIT = (None, frozenset(), frozenset())
+
+待機 = "待機中"
+期限切れ = "時間切れ済み"
+
+
+def _ページ取得(ページ, 人):
+    for p, s in ページ:
+        if p == 人:
+            return s
+    return None
+
+
+def _ページ設定(ページ, 人, 状態):
+    残り = frozenset(x for x in ページ if x[0] != 人)
+    return 残り if 状態 is None else 残り | {(人, 状態)}
+
+
+def _記録取得(記録, 人):
+    for p, 払い, 券, 返金 in 記録:
+        if p == 人:
+            return (払い, 券, 返金)
+    return (0, 0, 0)
+
+
+def _記録加算(記録, 人, 払い=0, 券=0, 返金=0):
+    a, b, c = _記録取得(記録, 人)
+    残り = frozenset(x for x in 記録 if x[0] != 人)
+    return 残り | {(人, a + 払い, b + 券, c + 返金)}
+
+
+def step(state, event):
+    席の持ち主, ページ, 記録 = state
+    種類, 人 = event
+    指示 = []
+
+    if 種類 == "申込":
+        if (
+            席の持ち主 is None
+            and not any(s == 待機 for _, s in ページ)
+            and _ページ取得(ページ, 人) is None
+        ):
+            ページ = _ページ設定(ページ, 人, 待機)
+            指示.append(("案内", 人))
+
+    elif 種類 == "時間切れ":
+        if _ページ取得(ページ, 人) == 待機:
+            ページ = _ページ設定(ページ, 人, 期限切れ)
+
+    elif 種類 == "入金":
+        if _ページ取得(ページ, 人) is not None:
+            ページ = _ページ設定(ページ, 人, None)
+            記録 = _記録加算(記録, 人, 払い=1)
+            if 席の持ち主 is None:
+                席の持ち主 = 人
+                記録 = _記録加算(記録, 人, 券=1)
+                指示.append(("発券", 人))
+            else:
+                記録 = _記録加算(記録, 人, 返金=1)
+                指示.append(("返金", 人))
+
+    else:
+        raise ValueError(f"未知の事象: {種類}")
+
+    return (席の持ち主, ページ, 記録), 指示
+```

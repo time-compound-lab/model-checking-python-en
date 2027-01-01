@@ -1,0 +1,44 @@
+```python
+# 注意: 仕様 3 と 4 は、そのままでは同時に満たせません。
+# A と B が交互に「返却してすぐ申込」を繰り返すと、返却のたびに会員が待っているので、
+# 仕様 3 に従う限り、C はいつまでも借りられません。
+#
+# このコードは仕様 3 (会員優先) を守ります。仕様 4 が成り立つのは会員についてだけで、
+# C は返却の時点で会員が待っていなければ借りられます。
+# C にも必ず貸す場合は「C が追い越されるのは最大 n 回まで」のように、
+# 仕様 3 に例外を設ける必要があります。
+#
+# 仕様 4 は、借りた人がいつか返却することが前提です。
+
+MEMBERS = frozenset({"A", "B"})
+
+# (借りている人 または None, 待っている人を申込順に並べたタプル)
+INIT = (None, ())
+
+
+def step(state, event):
+    holder, waiting = state
+    kind, person = event
+
+    if kind == "申込":
+        # 貸出中の本人や、すでに待っている人の申込は無視する
+        if person != holder and person not in waiting:
+            waiting = waiting + (person,)
+    elif kind == "取消":
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "返却":
+        # 借りていない人の返却は無視する
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    commands = []
+    if holder is None and waiting:
+        # 会員を先にし、同じ区分の中では申込順
+        holder = next((p for p in waiting if p in MEMBERS), waiting[0])
+        waiting = tuple(p for p in waiting if p != holder)
+        commands.append(("貸出", holder))
+
+    return (holder, waiting), commands
+```

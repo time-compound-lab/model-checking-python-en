@@ -1,0 +1,6 @@
+```python
+def reserve(me):
+    # 席が空(None)のときだけ、自分の名前を書き込む(判定と書き込みは不可分)
+    ok = yield ("換える", "席", None, me)
+    return ok
+```

@@ -1,0 +1,41 @@
+```python
+# state = (券の持ち主, 時間切れを待っている人, 未使用の支払いのページを持つ人のタプル)
+#   券の持ち主: まだ誰にも渡していなければ None。一度決まったら変わらない
+#   時間切れを待っている人: いなければ None
+#   未使用のページを持つ人: 案内のたびに増え、入金で消費される（タイプミス防止のため人の順序はタプルで保持）
+INIT = (None, None, ())
+
+
+def step(state, event):
+    holder, waiting, open_pages = state
+    kind, person = event
+
+    if kind == "申込":
+        # 席が売れているか、支払い待ちの人がいるなら何もしない
+        if holder is not None or waiting is not None:
+            return state, []
+        # 未使用のページがなければ新しく作る（あればそれを再度見せる）
+        new_open = open_pages if person in open_pages else open_pages + (person,)
+        return (holder, person, new_open), [("案内", person)]
+
+    if kind == "時間切れ":
+        # 待っている人の時間切れだけ反映する。ページ自体は使えるまま残す
+        if waiting == person:
+            return (holder, None, open_pages), []
+        return state, []
+
+    if kind == "入金":
+        # 未使用のページがない人からの知らせは、同じ支払いの重複とみなして無視する
+        if person not in open_pages:
+            return state, []
+        # この支払いでページを消費する
+        new_open = tuple(p for p in open_pages if p != person)
+        new_waiting = None if waiting == person else waiting
+        if holder is None:
+            # 席が空いていれば券を渡す
+            return (person, new_waiting, new_open), [("発券", person)]
+        # 席が既に売れていれば返金する
+        return (holder, new_waiting, new_open), [("返金", person)]
+
+    return state, []
+```

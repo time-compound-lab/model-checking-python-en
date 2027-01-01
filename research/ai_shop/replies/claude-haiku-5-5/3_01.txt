@@ -1,0 +1,69 @@
+INIT = (1, None, frozenset())
+
+
+def _status(orders, n):
+    return dict(orders).get(n)
+
+
+def _set(orders, n, status):
+    d = dict(orders)
+    d[n] = status
+    return frozenset(d.items())
+
+
+def _release(holder, n):
+    return None if holder == n else holder
+
+
+def step(state, event):
+    stock, holder, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+    out = []
+
+    if kind == "order":
+        if cur is not None:
+            return state, out
+        if stock == 1 and holder is None:
+            orders = _set(orders, n, "billed")
+            holder = n
+            out.append(("bill", n))
+        else:
+            orders = _set(orders, n, "decline")
+
+    elif kind == "payment":
+        if cur == "billed":
+            assert stock == 1 and holder == n
+            orders = _set(orders, n, "ship requested")
+            out.append(("ship", n))
+        elif cur in (None, "canceled", "decline"):
+            orders = _set(orders, n, "refunded")
+            out.append(("refund", n))
+
+    elif kind == "cancel":
+        if cur == "billed":
+            orders = _set(orders, n, "canceled")
+            holder = _release(holder, n)
+        elif cur == "ship requested":
+            orders = _set(orders, n, "stop requested")
+            out.append(("stop", n))
+
+    elif kind == "shipped":
+        if cur in ("ship requested", "stop requested"):
+            orders = _set(orders, n, "shipped")
+            stock = 0
+            holder = _release(holder, n)
+
+    elif kind == "stopped":
+        if cur == "stop requested":
+            orders = _set(orders, n, "refunded")
+            holder = _release(holder, n)
+            out.append(("refund", n))
+
+    elif kind == "returned":
+        if cur == "shipped" and stock == 0:
+            orders = _set(orders, n, "refunded")
+            stock = 1
+            out.append(("refund", n))
+
+    return (stock, holder, orders), out

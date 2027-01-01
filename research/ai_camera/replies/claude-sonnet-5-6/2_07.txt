@@ -1,0 +1,41 @@
+MEMBERS = ("A", "B")
+MAX_SKIP = 2
+
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, queue, skipped = state
+    kind, person = event
+
+    if kind == "ask":
+        if person != holder and person not in queue:
+            queue += (person,)
+    elif kind == "cancel":
+        if person in queue:
+            queue = tuple(p for p in queue if p != person)
+            if person not in MEMBERS:
+                skipped = 0
+    elif kind == "return":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    commands = []
+    if holder is None and queue:
+        members = tuple(p for p in queue if p in MEMBERS)
+        guests = tuple(p for p in queue if p not in MEMBERS)
+
+        if members and not (guests and skipped >= MAX_SKIP):
+            holder = members[0]
+            if guests:
+                skipped += 1
+        else:
+            holder = guests[0]
+            skipped = 0
+
+        queue = tuple(p for p in queue if p != holder)
+        commands.append(("lend", holder))
+
+    return (holder, queue, skipped), commands

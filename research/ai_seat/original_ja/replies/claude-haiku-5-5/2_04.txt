@@ -1,0 +1,56 @@
+```python
+INIT = ("空き", None, frozenset())
+
+# state = (席の状態, 保持者, 台帳)
+#   席の状態: "空き" / "保留"（支払い待ち） / "販売"（券を発行済み）
+#   台帳: frozenset of (人, (案内数, 入金数, 券数, 返金数))
+#     案内数: 未使用の支払いページの数（入金の重複通知を見分けるために使う）
+
+
+def _get(ledger, p):
+    for q, rec in ledger:
+        if q == p:
+            return rec
+    return (0, 0, 0, 0)
+
+
+def _put(ledger, p, rec):
+    return frozenset({(q, r) for q, r in ledger if q != p} | {(p, rec)})
+
+
+def step(state, event):
+    status, holder, ledger = state
+    kind, p = event
+    guides, paid, tickets, refunds = _get(ledger, p)
+
+    if kind == "申込":
+        if status != "空き":
+            return state, []
+        ledger = _put(ledger, p, (guides + 1, paid, tickets, refunds))
+        return ("保留", p, ledger), [("案内", p)]
+
+    if kind == "時間切れ":
+        # 案内したページは使えるままにする。席だけを空ける。
+        if status == "保留" and holder == p:
+            return ("空き", None, ledger), []
+        return state, []
+
+    if kind == "入金":
+        # 未使用の案内がなければ、重複した通知とみなして無視する。
+        if guides == 0:
+            return state, []
+        guides -= 1
+        paid += 1
+
+        if status == "空き" or (status == "保留" and holder == p):
+            tickets += 1
+            ledger = _put(ledger, p, (guides, paid, tickets, refunds))
+            return ("販売", p, ledger), [("発券", p)]
+
+        # 席が他の人のもの、または販売済みなら返金する。
+        refunds += 1
+        ledger = _put(ledger, p, (guides, paid, tickets, refunds))
+        return (status, holder, ledger), [("返金", p)]
+
+    return state, []
+```

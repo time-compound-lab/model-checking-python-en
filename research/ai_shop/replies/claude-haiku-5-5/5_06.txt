@@ -1,0 +1,81 @@
+BILLED = "billed"
+CANCELLED = "canceled"
+SHIPPING = "ship requested"
+CANCELLING = "stop requested"
+SHIPPED = "shipped"
+RETURNED_EARLY = "return came first"
+RETURNED = "return received"
+REFUNDED = "refunded"
+REJECTED = "declined"
+
+HOLDING = frozenset({BILLED, SHIPPING, CANCELLING, RETURNED_EARLY})
+
+INIT = (1, ())
+
+
+def _status(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _with(orders, n, st):
+    if _status(orders, n) is None:
+        return orders + ((n, st),)
+    return tuple((num, st if num == n else old) for num, old in orders)
+
+
+def _reserved(orders):
+    return sum(1 for _, st in orders if st in HOLDING)
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+    free = shelf - _reserved(orders)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if free > 0:
+            return (shelf, _with(orders, n, BILLED)), [("bill", n)]
+        return (shelf, _with(orders, n, REJECTED)), [("decline", n)]
+
+    if kind == "payment":
+        if cur is None:
+            return (shelf, _with(orders, n, REFUNDED)), [("refund", n)]
+        if cur == BILLED:
+            return (shelf, _with(orders, n, SHIPPING)), [("ship", n)]
+        if cur in (CANCELLED, REJECTED):
+            return (shelf, _with(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == BILLED:
+            return (shelf, _with(orders, n, CANCELLED)), []
+        if cur == SHIPPING:
+            return (shelf, _with(orders, n, CANCELLING)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIPPING, CANCELLING):
+            return (shelf - 1, _with(orders, n, SHIPPED)), []
+        if cur == RETURNED_EARLY:
+            return (shelf, _with(orders, n, RETURNED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == CANCELLING:
+            return (shelf, _with(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if cur == SHIPPED:
+            return (shelf + 1, _with(orders, n, RETURNED)), [("refund", n)]
+        if cur in (SHIPPING, CANCELLING):
+            return (shelf, _with(orders, n, RETURNED_EARLY)), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

@@ -1,0 +1,65 @@
+INIT = (1, ())
+
+_HOLDING = ("billed", "shipping", "stopping")
+
+
+def _status(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _put(orders, n, st):
+    for i, (num, _) in enumerate(orders):
+        if num == n:
+            return orders[:i] + ((n, st),) + orders[i + 1:]
+    return orders + ((n, st),)
+
+
+def _holds(orders):
+    return sum(1 for _, st in orders if st in _HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    st = _status(orders, n)
+
+    if kind == "order":
+        if st is not None:
+            return state, []
+        if stock - _holds(orders) >= 1:
+            return (stock, _put(orders, n, "billed")), [("bill", n)]
+        return (stock, _put(orders, n, "declined")), [("decline", n)]
+
+    if kind == "payment":
+        if st == "billed":
+            return (stock, _put(orders, n, "shipping")), [("ship", n)]
+        if st in (None, "canceled", "declined"):
+            return (stock, _put(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if st == "billed":
+            return (stock, _put(orders, n, "canceled")), []
+        if st == "shipping":
+            return (stock, _put(orders, n, "stopping")), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if st in ("shipping", "stopping"):
+            return (stock - 1, _put(orders, n, "shipped")), []
+        return state, []
+
+    if kind == "stopped":
+        if st in ("shipping", "stopping"):
+            return (stock, _put(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if st == "shipped":
+            return (stock + 1, _put(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    return state, []

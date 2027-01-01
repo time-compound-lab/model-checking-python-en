@@ -1,0 +1,50 @@
+MEMBERS = frozenset({"A", "B"})
+
+INIT = (None, (), 0)
+
+
+def _is_regular(p):
+    return p not in MEMBERS
+
+
+def _pick(queue, streak):
+    members = tuple(p for p in queue if not _is_regular(p))
+    regulars = tuple(p for p in queue if _is_regular(p))
+
+    if not regulars:
+        return members[0], 0
+    if not members:
+        return regulars[0], 0
+    if streak >= 2:
+        return regulars[0], 0
+    return members[0], streak + 1
+
+
+def _dispatch(holder, queue, streak):
+    if holder is not None or not queue:
+        return (holder, queue, streak), []
+
+    chosen, streak = _pick(queue, streak)
+    queue = tuple(p for p in queue if p != chosen)
+    return (chosen, queue, streak), [("lend", chosen)]
+
+
+def step(state, event):
+    holder, queue, streak = state
+    kind, p = event
+
+    if kind == "ask":
+        if p != holder and p not in queue:
+            queue = queue + (p,)
+    elif kind == "cancel":
+        queue = tuple(q for q in queue if q != p)
+    elif kind == "return":
+        if p == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    if not any(_is_regular(q) for q in queue):
+        streak = 0
+
+    return _dispatch(holder, queue, streak)

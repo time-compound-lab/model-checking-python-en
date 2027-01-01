@@ -1,0 +1,42 @@
+INIT = ()
+
+_ITEM_TAKEN = ("billed", "shipping", "stopping", "shipped")
+
+_TRANSITIONS = {
+    ("payment", "billed"): ("shipping", "ship"),
+    ("payment", "cancel"): ("complete", "refund"),
+    ("payment", "decline"): ("complete", "refund"),
+
+    ("cancel", "billed"): ("cancel", None),
+    ("cancel", "shipping"): ("stopping", "stop"),
+
+    ("shipped", "shipping"): ("shipped", None),
+    ("shipped", "stopping"): ("shipped", None),
+
+    ("stopped", "stopping"): ("complete", "refund"),
+
+    ("returned", "shipped"): ("complete", "refund"),
+    ("returned", "shipping"): ("complete", "refund"),
+    ("returned", "stopping"): ("complete", "refund"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    command = None
+
+    if kind == "order":
+        if status is None:
+            if any(s in _ITEM_TAKEN for s in orders.values()):
+                orders[number], command = "decline", "decline"
+            else:
+                orders[number], command = "billed", "bill"
+    elif kind == "payment" and status is None:
+        orders[number], command = "complete", "refund"
+    elif (kind, status) in _TRANSITIONS:
+        orders[number], command = _TRANSITIONS[(kind, status)]
+
+    outputs = [] if command is None else [(command, number)]
+    return tuple(orders.items()), outputs

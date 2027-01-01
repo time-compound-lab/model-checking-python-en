@@ -1,0 +1,35 @@
+INIT = ("free",)
+
+
+def step(state, event):
+    status = state[0]
+    kind, who = event
+
+    if status == "free":
+        if kind == "request":
+            return ("on hold", who), [("page", who)]
+        if kind == "payment":
+            return state, [("refund", who)]
+        if kind == "timeout":
+            return state, []
+
+    elif status == "on hold":
+        holder = state[1]
+        if kind == "request":
+            return state, []
+        if kind == "payment":
+            if who == holder:
+                return ("ticketed", holder), [("ticket", holder)]
+            return state, [("refund", who)]
+        if kind == "timeout":
+            if who == holder:
+                return INIT, []
+            return state, []
+
+    elif status == "ticketed":
+        if kind == "payment":
+            return state, [("refund", who)]
+        if kind == "request" or kind == "timeout":
+            return state, []
+
+    raise ValueError(f"unknown state or event: state={state}, event={event}")

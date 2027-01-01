@@ -1,0 +1,33 @@
+```python
+from typing import Tuple, List, Any
+
+# 状態（すべてタプル。書き換えない）
+#   ("空き", None)          席は空いている
+#   ("支払い待ち", 人)       この人に席を仮押さえし、支払いを待っている
+#   ("発券済", 人)          この人に券を渡し済み
+INIT = ("空き", None)
+
+
+def step(state: Tuple[str, Any], event: Tuple[str, Any]) -> Tuple[Tuple[str, Any], List[Tuple[str, Any]]]:
+    kind, holder = state
+    ev, who = event
+    out: List[Tuple[str, Any]] = []
+
+    if ev == "申込":
+        if kind == "空き":
+            return ("支払い待ち", who), [("案内", who)]
+        return state, out
+
+    if ev == "入金":
+        if kind == "支払い待ち" and who == holder:
+            return ("発券済", who), [("発券", who)]
+        # 席を押さえていない人、または券発行済みの後の入金は返金
+        return state, [("返金", who)]
+
+    if ev == "時間切れ":
+        if kind == "支払い待ち" and who == holder:
+            return ("空き", None), out
+        return state, out
+
+    return state, out
+```

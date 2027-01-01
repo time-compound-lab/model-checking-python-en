@@ -1,0 +1,25 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+
+    # ピーターソンのアルゴリズムで、二人が同時に席を確認・確保しないようにする
+    yield ("書く", "希望_" + me, True)
+    yield ("書く", "順番", other)  # 相手に先を譲る
+
+    while True:
+        other_wants = yield ("読む", "希望_" + other)
+        if not other_wants:
+            break
+        turn = yield ("読む", "順番")
+        if turn == me:
+            break
+
+    # ここに入れるのは一度に一人だけ
+    seat = yield ("読む", "席")
+    got = seat is None
+    if got:
+        yield ("書く", "席", me)
+
+    yield ("書く", "希望_" + me, False)
+    return got
+```

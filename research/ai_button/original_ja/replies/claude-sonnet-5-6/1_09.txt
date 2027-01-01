@@ -1,0 +1,23 @@
+```python
+import uuid
+
+
+def reserve(me):
+    # 同じ名前の人や二度押しを区別するため、押すたびに固有の札を作る
+    ticket = uuid.uuid4().hex
+
+    yield ("書く", "受付", ticket)
+
+    if (yield ("読む", "締切")):
+        return False
+    yield ("書く", "締切", True)
+
+    # 自分の後に受付した人がいれば引き下がる。
+    # これで True になるのは多くても一人。
+    # ただし同時に押されると、全員が False になり、席が空いたまま締め切られることがある。
+    if (yield ("読む", "受付")) != ticket:
+        return False
+
+    yield ("書く", "席", me)
+    return True
+```

@@ -1,0 +1,54 @@
+```python
+from typing import NamedTuple, Optional, Tuple, List
+
+
+class State(NamedTuple):
+    owner: Optional[str]                        # 券を渡した人。空席なら None
+    waiting: Tuple[str, ...]                    # 案内済みで、まだ時間切れになっていない人
+    seen: Tuple[Tuple[str, str], ...]           # 処理済みの (人, 番号)。同じ知らせは無視する
+
+
+INIT = State(owner=None, waiting=(), seen=())
+
+
+def step(state: State, event) -> Tuple[State, List[tuple]]:
+    kind = event[0]
+
+    if kind == "申込":
+        _, 人 = event
+        # 席が売れている、または、その人の支払いページが生きているなら何もしない
+        if state.owner is not None or 人 in state.waiting:
+            return state, []
+        new_state = state._replace(waiting=state.waiting + (人,))
+        return new_state, [("案内", 人)]
+
+    if kind == "時間切れ":
+        _, 人 = event
+        # 支払いページは使えたままなので、待ちの一覧から外すだけにする
+        new_state = state._replace(
+            waiting=tuple(w for w in state.waiting if w != 人)
+        )
+        return new_state, []
+
+    if kind == "入金":
+        _, 人, 番号 = event
+        key = (人, 番号)
+
+        # 同じ番号の知らせがもう一度来ても、支払いは 1 回分として扱う
+        if key in state.seen:
+            return state, []
+
+        waiting = tuple(w for w in state.waiting if w != 人)
+        seen = state.seen + (key,)
+
+        # 空席なら券を渡す。売れていれば、その支払いは返金する。
+        # 1 回の支払いにつき、発券か返金のどちらか 1 つだけを出す。
+        if state.owner is None:
+            new_state = State(owner=人, waiting=waiting, seen=seen)
+            return new_state, [("発券", 人)]
+
+        new_state = State(owner=state.owner, waiting=waiting, seen=seen)
+        return new_state, [("返金", 人)]
+
+    raise ValueError(f"不明なイベント: {event!r}")
+```

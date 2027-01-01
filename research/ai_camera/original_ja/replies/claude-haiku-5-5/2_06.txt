@@ -1,0 +1,63 @@
+```python
+MEMBERS = ("A", "B")  # 会員。それ以外（"C"）は一般の客
+
+# 状態: (借りている人, 会員の待ち行列, 一般の待ち行列, 一般の客が見送られたか)
+# 人は None（だれも借りていない）または "A"/"B"/"C"。
+# 待ち行列は先頭から順に並ぶタプル。
+INIT = (None, (), (), False)
+
+
+def _dispatch(state):
+    """カメラが空いていれば、待っている人に貸し出す。"""
+    holder, members, generals, skipped = state
+
+    if holder is not None:
+        return state, []
+
+    # 一般の客が会員に見送られたままなら、次は一般の客に貸す。
+    # それ以外は会員を先にする。会員がいなければ一般の客に貸す。
+    if generals and (skipped or not members):
+        person = generals[0]
+        new_state = (person, members, generals[1:], False)
+        return new_state, [("貸出", person)]
+
+    if members:
+        person = members[0]
+        # 一般の客が待っていれば、この貸し出しで見送られたことになる。
+        new_state = (person, members[1:], generals, bool(generals))
+        return new_state, [("貸出", person)]
+
+    return state, []
+
+
+def step(state, event):
+    """状態と出来事から、(新しい状態, 外への指示のリスト) を返す。"""
+    kind, person = event
+    holder, members, generals, skipped = state
+
+    if kind == "申込":
+        if person == holder or person in members or person in generals:
+            return state, []
+        if person in MEMBERS:
+            state = (holder, members + (person,), generals, skipped)
+        else:
+            state = (holder, members, generals + (person,), skipped)
+        return _dispatch(state)
+
+    if kind == "取消":
+        state = (
+            holder,
+            tuple(p for p in members if p != person),
+            tuple(p for p in generals if p != person),
+            skipped,
+        )
+        return _dispatch(state)
+
+    if kind == "返却":
+        if holder != person:
+            return state, []
+        state = (None, members, generals, skipped)
+        return _dispatch(state)
+
+    raise ValueError(f"未知の出来事です: {kind!r}")
+```

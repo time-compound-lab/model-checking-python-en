@@ -1,0 +1,73 @@
+ST_WAIT_PAY = "awaiting payment"
+ST_CANCELLED = "cancel"
+ST_REJECTED = "decline"
+ST_SHIP_REQ = "ship asked"
+ST_CANCEL_REQ = "stop asked"
+ST_SHIPPED = "shipped"
+ST_REFUNDED = "refunded"
+ST_RETURNED = "return received"
+
+HOLDING = frozenset({ST_WAIT_PAY, ST_SHIP_REQ, ST_CANCEL_REQ})
+
+INIT = (1, ())
+
+
+def _status(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _set(orders, num, status):
+    if any(n == num for n, _ in orders):
+        return tuple((n, status if n == num else s) for n, s in orders)
+    return orders + ((num, status),)
+
+
+def _held(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, num = event
+    cur = _status(orders, num)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock - _held(orders) > 0:
+            return (stock, _set(orders, num, ST_WAIT_PAY)), [("bill", num)]
+        return (stock, _set(orders, num, ST_REJECTED)), [("decline", num)]
+
+    if kind == "payment":
+        if cur == ST_WAIT_PAY:
+            return (stock, _set(orders, num, ST_SHIP_REQ)), [("ship", num)]
+        if cur in (ST_CANCELLED, ST_REJECTED, None):
+            return (stock, _set(orders, num, ST_REFUNDED)), [("refund", num)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == ST_WAIT_PAY:
+            return (stock, _set(orders, num, ST_CANCELLED)), []
+        if cur == ST_SHIP_REQ:
+            return (stock, _set(orders, num, ST_CANCEL_REQ)), [("stop", num)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (ST_SHIP_REQ, ST_CANCEL_REQ):
+            return (stock - 1, _set(orders, num, ST_SHIPPED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == ST_CANCEL_REQ:
+            return (stock, _set(orders, num, ST_REFUNDED)), [("refund", num)]
+        return state, []
+
+    if kind == "returned":
+        if cur == ST_SHIPPED:
+            return (stock + 1, _set(orders, num, ST_RETURNED)), [("refund", num)]
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")

@@ -1,0 +1,81 @@
+```python
+"""在庫 1 個の通販の、注文受付の中心部分。
+
+state = (holder, orders)
+    holder : 品物を押さえている(または持っていっている)注文の番号。
+             None なら、品物は倉庫にあって、誰にも押さえられていない。
+    orders : ((番号, 状況), ...)
+"""
+
+INIT = (None, ())
+
+# 注文の状況
+BILLED = "請求中"        # 支払いのページを見せた。品物を押さえている
+SHIPPING = "出荷待ち"    # 入金があり、出荷を頼んだ
+STOPPING = "中止待ち"    # 中止を頼んだ。倉庫の返事を待っている
+SHIPPED = "出荷済"       # 品物は客の側にある
+CANCELLED = "取消"       # 払う前に取り消された。あとから払われることがある
+DECLINED = "断り"        # 受けなかった
+REFUNDED = "返金済"      # 返金を指示した。この注文はこれで終わり
+
+
+def step(state, event):
+    """出来事を一つ処理して、(新しい状態, 外への指示のリスト) を返す。"""
+    holder, orders = state
+    kind, number = event
+    table = dict(orders)
+    status = table.get(number)
+    actions = []
+
+    if kind == "注文":
+        if status is None:
+            if holder is None:
+                # ページを見せる時点で押さえる。払った客に必ず品物を送るため
+                holder = number
+                table[number] = BILLED
+                actions.append(("請求", number))
+            else:
+                table[number] = DECLINED
+                actions.append(("断り", number))
+
+    elif kind == "入金":
+        # 同じ知らせが再び届いた場合は、状況が進んでいるので何もしない
+        if status == BILLED:
+            table[number] = SHIPPING
+            actions.append(("出荷", number))
+        elif status == CANCELLED:
+            table[number] = REFUNDED
+            actions.append(("返金", number))
+
+    elif kind == "取消":
+        if status == BILLED:
+            table[number] = CANCELLED
+            holder = None
+        elif status == SHIPPING:
+            # もう送り出しているかもしれないので、返金も解放も返事を待つ
+            table[number] = STOPPING
+            actions.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていた場合は REFUNDED なので、何もしない
+        if status in (SHIPPING, STOPPING):
+            table[number] = SHIPPED
+
+    elif kind == "中止済":
+        if status == STOPPING:
+            table[number] = REFUNDED
+            holder = None
+            actions.append(("返金", number))
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            table[number] = REFUNDED
+            holder = None
+            actions.append(("返金", number))
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return (holder, tuple(table.items())), actions
+```

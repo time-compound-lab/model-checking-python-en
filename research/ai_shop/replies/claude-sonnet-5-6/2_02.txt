@@ -1,0 +1,49 @@
+INIT = ()
+
+_TAKEN = ("ship asked", "stop asked", "shipped")
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    available = not any(s in _TAKEN for s in orders.values())
+    actions = []
+
+    if kind == "order":
+        if status is None:
+            if available:
+                orders[number] = "billed"
+                actions.append(("bill", number))
+            else:
+                orders[number] = "decline"
+                actions.append(("decline", number))
+
+    elif kind == "payment":
+        if status == "billed" and available:
+            orders[number] = "ship asked"
+            actions.append(("ship", number))
+        elif status in (None, "billed", "canceled unpaid", "decline"):
+            orders[number] = "refunded"
+            actions.append(("refund", number))
+
+    elif kind == "cancel":
+        if status == "billed":
+            orders[number] = "canceled unpaid"
+        elif status == "ship asked":
+            orders[number] = "stop asked"
+            actions.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in ("ship asked", "stop asked"):
+            orders[number] = "shipped"
+
+    elif kind == "stopped":
+        if status in ("ship asked", "stop asked"):
+            orders[number] = "refunded"
+            actions.append(("refund", number))
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return tuple(orders.items()), actions

@@ -1,0 +1,37 @@
+from typing import List, NamedTuple, Optional, Tuple
+
+
+class State(NamedTuple):
+    sold: Optional[str]
+    hold: Optional[str]
+    pages: Tuple[str, ...]
+
+
+INIT = State(sold=None, hold=None, pages=())
+
+
+def step(state: State, event: Tuple[str, str]) -> Tuple[State, List[Tuple[str, str]]]:
+    kind, person = event
+    sold, hold, pages = state
+
+    if kind == "request":
+        if sold is None and hold is None:
+            return State(sold, person, pages + (person,)), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        if person not in pages:
+            return state, []
+        i = pages.index(person)
+        pages = pages[:i] + pages[i + 1:]
+
+        if sold is None:
+            return State(person, None, pages), [("ticket", person)]
+        return State(sold, hold, pages), [("refund", person)]
+
+    if kind == "timeout":
+        if hold == person:
+            return State(sold, None, pages), []
+        return state, []
+
+    return state, []

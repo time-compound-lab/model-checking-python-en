@@ -1,0 +1,74 @@
+```python
+from typing import FrozenSet, List, NamedTuple, Tuple
+
+
+class State(NamedTuple):
+    holder: Tuple           # 席の券の持ち主。空タプル () なら未発券、(人,) なら発券済み
+    pages: FrozenSet       # 案内済みで、まだ入金に使われていない支払いページを持つ人
+    waiting: FrozenSet     # 案内してから時間切れがまだ来ていない人
+    ledger: FrozenSet      # (人, 払った回数, 渡した券の数, 返金の数) の集合
+
+
+INIT = State(holder=(), pages=frozenset(), waiting=frozenset(), ledger=frozenset())
+
+
+def _get(ledger, who):
+    for w, paid, issued, refunded in ledger:
+        if w == who:
+            return paid, issued, refunded
+    return 0, 0, 0
+
+
+def _put(ledger, who, rec):
+    paid, issued, refunded = rec
+    return frozenset({r for r in ledger if r[0] != who} | {(who, paid, issued, refunded)})
+
+
+def step(state: State, event: Tuple) -> Tuple[State, List[Tuple]]:
+    kind, who = event
+
+    if kind == "申込":
+        # 席が売れていない、時間切れを待つ人がいない、
+        # かつ未使用のページを持っていない人だけ案内する
+        if state.holder or state.waiting or who in state.pages:
+            return state, []
+        new_state = state._replace(
+            pages=state.pages | {who},
+            waiting=state.waiting | {who},
+        )
+        return new_state, [("案内", who)]
+
+    if kind == "入金":
+        # 未使用のページがない入金は重複通知とみなして無視する。
+        # 1 回の案内で払えるのは 1 回だけなので、ページを消費して一度だけ数える。
+        if who not in state.pages:
+            return state, []
+        paid, issued, refunded = _get(state.ledger, who)
+        paid += 1
+        if not state.holder:
+            # 席が空いていれば券を渡す
+            holder = (who,)
+            issued += 1
+            action = ("発券", who)
+        else:
+            # 席がすでに売れていれば返金する
+            holder = state.holder
+            refunded += 1
+            action = ("返金", who)
+        new_state = State(
+            holder=holder,
+            pages=state.pages - {who},
+            waiting=state.waiting,
+            ledger=_put(state.ledger, who, (paid, issued, refunded)),
+        )
+        return new_state, [action]
+
+    if kind == "時間切れ":
+        # 待っていない人の時間切れは無視する。
+        # ページは残す（時間切れ後も使える仕様）。
+        if who not in state.waiting:
+            return state, []
+        return state._replace(waiting=state.waiting - {who}), []
+
+    raise ValueError(f"未知のイベント: {kind!r}")
+```

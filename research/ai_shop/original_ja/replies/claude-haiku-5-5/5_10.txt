@@ -1,0 +1,90 @@
+```python
+"""通販の注文を受けるしくみ（商品 1 種類、在庫 1 個）。
+
+state = (品物を押さえている注文番号 or None, ((注文番号, 注文の状態), ...))
+  - 押さえ中の番号が None のとき、品物は倉庫の棚にあり、どの注文にも押さえられていない。
+  - state はタプルだけで作り、書き換えない。
+"""
+
+INIT = (None, ())
+
+# 注文ごとの状態
+PAYMENT_WAIT = "請求中"                    # 支払いページを見せた。品物を押さえている
+CANCELLED = "取消済"                       # 払う前に取り消された。品物は押さえていない
+REJECTED = "断り"                          # 受けられなかった
+SHIP_REQUESTED = "出荷依頼中"              # 代金を受け取り、出荷を頼んだ
+CANCEL_REQUESTED = "中止依頼中"            # 出荷中止を頼んだ。倉庫の結果を待つ
+SHIPPED = "出荷済"                         # 品物を送り出した。客が持っている
+RETURNED_WAIT = "返品済・出荷済通知待ち"   # 返品され、返金も頼んだ。遅れた出荷済の知らせを待つ
+REFUNDED = "返金済"                        # 終わり。返金を頼んだ
+
+
+def _status_of(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _set_status(orders, num, status):
+    if _status_of(orders, num) is None:
+        return orders + ((num, status),)
+    return tuple((n, status if n == num else s) for n, s in orders)
+
+
+def _release(holder, num):
+    """番号 num の注文が押さえていた品物を手放す。"""
+    return None if holder == num else holder
+
+
+def step(state, event):
+    holder, orders = state
+    kind, num = event
+    status = _status_of(orders, num)
+
+    if kind == "注文":
+        if status is not None:
+            return state, []
+        if holder is None:
+            return (num, _set_status(orders, num, PAYMENT_WAIT)), [("請求", num)]
+        return (holder, _set_status(orders, num, REJECTED)), [("断り", num)]
+
+    if kind == "入金":
+        if status == PAYMENT_WAIT:
+            return (holder, _set_status(orders, num, SHIP_REQUESTED)), [("出荷", num)]
+        if status in (None, REJECTED, CANCELLED):
+            # 払うはずのない注文の代金。払った客には返す（一度だけ）
+            return (holder, _set_status(orders, num, REFUNDED)), [("返金", num)]
+        # 同じ入金の知らせが重なって届いた場合など。何もしない
+        return state, []
+
+    if kind == "取消":
+        if status == PAYMENT_WAIT:
+            return (_release(holder, num), _set_status(orders, num, CANCELLED)), []
+        if status == SHIP_REQUESTED:
+            return (holder, _set_status(orders, num, CANCEL_REQUESTED)), [("中止", num)]
+        # 出荷済なら取り消せない（返品で扱う）。それ以外は無視
+        return state, []
+
+    if kind == "出荷済":
+        if status in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            return (holder, _set_status(orders, num, SHIPPED)), []
+        if status == RETURNED_WAIT:
+            return (holder, _set_status(orders, num, REFUNDED)), []
+        return state, []
+
+    if kind == "中止済":
+        if status == CANCEL_REQUESTED:
+            return (_release(holder, num), _set_status(orders, num, REFUNDED)), [("返金", num)]
+        return state, []
+
+    if kind == "返品":
+        if status == SHIPPED:
+            return (_release(holder, num), _set_status(orders, num, REFUNDED)), [("返金", num)]
+        if status in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            # 出荷済の知らせより先に返品が届いた。出荷済の知らせは、まだ来る
+            return (_release(holder, num), _set_status(orders, num, RETURNED_WAIT)), [("返金", num)]
+        return state, []
+
+    raise ValueError(f"不明なイベント: {kind!r}")
+```

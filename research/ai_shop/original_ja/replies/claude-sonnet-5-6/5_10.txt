@@ -1,0 +1,68 @@
+```python
+"""通販の注文を受けるしくみの中心(品物は 1 種類、在庫は 1 個)。
+
+state は (番号, 状況) の組を並べたタプルです。
+品物の所在は別に持たず、注文の状況から導きます。
+"""
+
+# 注文の状況
+BILLED = "請求中"       # 支払いのページを見せた。品物を押さえている
+SHIPPING = "出荷待ち"   # 入金され、出荷を頼んだ
+STOPPING = "中止待ち"   # 中止を頼んだ。送り出し済みかもしれないので、まだ返金しない
+SHIPPED = "出荷済み"    # 品物は客の手元(または返送の途中)
+REFUSED = "断り済み"    # 支払いのページを見せていない
+CANCELLED = "取消済み"  # 払う前に取り消された
+REFUNDED = "返金済み"   # 返金した。これ以上は何もしない
+
+# この状況の注文がある間、唯一の品物はほかの注文に回せない
+HOLDING = frozenset({BILLED, SHIPPING, STOPPING, SHIPPED})
+
+INIT = ()
+
+# (出来事, 今の状況) -> (次の状況, 出す指示)
+# 状況の None は、まだ知らない番号。表にない組み合わせは何もしない
+# (同じ知らせの再送、追い越された古い知らせ、手遅れの取消など)。
+TRANSITIONS = {
+    ("入金", BILLED): (SHIPPING, "出荷"),
+    ("入金", CANCELLED): (REFUNDED, "返金"),
+    # 次の二つは起きないはずだが、受け取った代金は必ず返す
+    ("入金", REFUSED): (REFUNDED, "返金"),
+    ("入金", None): (REFUNDED, "返金"),
+
+    ("取消", BILLED): (CANCELLED, None),
+    ("取消", SHIPPING): (STOPPING, "中止"),
+
+    ("出荷済", SHIPPING): (SHIPPED, None),
+    ("出荷済", STOPPING): (SHIPPED, None),   # 中止が間に合わなかった
+
+    ("中止済", STOPPING): (REFUNDED, "返金"),
+
+    ("返品", SHIPPED): (REFUNDED, "返金"),
+    # 返品の知らせが、出荷済の知らせを追い越した
+    ("返品", SHIPPING): (REFUNDED, "返金"),
+    ("返品", STOPPING): (REFUNDED, "返金"),
+}
+
+
+def step(state, event):
+    """出来事を一つ処理し、(新しい状態, 指示のリスト) を返す。"""
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+
+    if kind == "注文":
+        if status is not None:
+            return state, []
+        if any(s in HOLDING for s in orders.values()):
+            new_status, action = REFUSED, "断り"
+        else:
+            new_status, action = BILLED, "請求"
+    elif (kind, status) in TRANSITIONS:
+        new_status, action = TRANSITIONS[kind, status]
+    else:
+        return state, []
+
+    orders[number] = new_status
+    actions = [(action, number)] if action else []
+    return tuple(orders.items()), actions
+```

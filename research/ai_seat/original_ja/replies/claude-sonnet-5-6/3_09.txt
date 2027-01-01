@@ -1,0 +1,38 @@
+```python
+# state = (holder, owner, paid)
+#   holder: 支払いを待っている人(いなければ None)
+#   owner : 券を渡した人(まだなら None)
+#   paid  : 処理済みの支払い番号のタプル
+INIT = (None, None, ())
+
+
+def step(state, event):
+    holder, owner, paid = state
+    kind, person = event[0], event[1]
+
+    if kind == "申込":
+        # 席が空いていて、誰も支払い中でないときだけ案内する
+        if owner is None and holder is None:
+            return (person, owner, paid), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        number = event[2]
+        # 同じ知らせの再送は無視する
+        if number in paid:
+            return state, []
+        paid = paid + (number,)
+
+        # 席が未発券で、ほかの人が支払い中でなければ発券する
+        # (時間切れ後の入金でも、席が空いていれば受け付ける)
+        if owner is None and holder in (None, person):
+            return (None, person, paid), [("発券", person)]
+        return (holder, owner, paid), [("返金", person)]
+
+    if kind == "時間切れ":
+        if holder == person:
+            return (None, owner, paid), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")
+```

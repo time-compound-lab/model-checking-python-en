@@ -1,0 +1,76 @@
+```python
+"""通販の注文を受けるしくみの中心(品物は1種類、在庫は1個)。
+
+state は (注文番号, 状態) のタプルを並べたタプル。
+
+状態:
+    支払待ち  支払いのページを見せた。品物を押さえている
+    出荷中    入金があり、出荷を頼んだ。品物を押さえている
+    中止中    出荷の中止を頼んだ。知らせが来るまで品物を押さえている
+    断り      注文を受けなかった
+    未払取消  払う前に取り消された(あとから入金があれば返金する)
+    出荷済    品物を送り出した
+    返金済    代金を返した(これで終わり)
+"""
+
+INIT = ()
+
+# 品物を押さえている状態
+_HOLDING = ("支払待ち", "出荷中", "中止中")
+
+
+def _status(state, number):
+    for n, status in state:
+        if n == number:
+            return status
+    return None
+
+
+def _set(state, number, status):
+    others = tuple(item for item in state if item[0] != number)
+    return others + ((number, status),)
+
+
+def _is_free(state):
+    """品物が倉庫にあり、どの注文のためにも押さえていないか。
+
+    送り出したあと返品されていない注文(出荷済)があれば、倉庫に品物は無い。
+    """
+    return all(status not in _HOLDING + ("出荷済",) for _, status in state)
+
+
+def step(state, event):
+    kind, number = event
+    status = _status(state, number)
+
+    if kind == "注文" and status is None:
+        if _is_free(state):
+            return _set(state, number, "支払待ち"), [("請求", number)]
+        return _set(state, number, "断り"), [("断り", number)]
+
+    if kind == "入金":
+        if status == "支払待ち":
+            return _set(state, number, "出荷中"), [("出荷", number)]
+        if status == "未払取消":
+            return _set(state, number, "返金済"), [("返金", number)]
+
+    if kind == "取消":
+        if status == "支払待ち":
+            return _set(state, number, "未払取消"), []
+        if status == "出荷中":
+            # 送り出し済みかもしれないので、返金は倉庫の知らせを待つ
+            return _set(state, number, "中止中"), [("中止", number)]
+
+    if kind == "出荷済" and status in ("出荷中", "中止中"):
+        return _set(state, number, "出荷済"), []
+
+    if kind == "中止済" and status in ("出荷中", "中止中"):
+        return _set(state, number, "返金済"), [("返金", number)]
+
+    # 返品の知らせは、出荷済の知らせより先に届くことがある
+    if kind == "返品" and status in ("出荷中", "中止中", "出荷済"):
+        return _set(state, number, "返金済"), [("返金", number)]
+
+    # 重複した知らせ、遅れて届いた知らせ、意味のない操作は無視する
+    return state, []
+```

@@ -1,0 +1,42 @@
+```python
+from typing import Any, FrozenSet, List, Optional, Tuple
+
+# state = (券を渡した相手 または None, 処理済みの入金番号の集合)
+State = Tuple[Optional[Any], FrozenSet[Any]]
+Instruction = Tuple[str, Any]
+
+INIT: State = (None, frozenset())
+
+
+def step(state: State, event: tuple) -> Tuple[State, List[Instruction]]:
+    sold_to, seen = state
+    kind = event[0]
+
+    if kind == "申込":
+        _, 人 = event
+        if sold_to is not None:
+            # 席はもう券が渡されている。案内はしない。
+            return state, []
+        # 席が空いている間は、支払いのページを案内する。
+        return state, [("案内", 人)]
+
+    if kind == "入金":
+        _, 人, 番号 = event
+        if 番号 in seen:
+            # 同じ支払いの知らせが再送された。何もしない。
+            return state, []
+        new_seen = seen | {番号}
+        if sold_to is None:
+            # 最初の支払い。席の券を渡し、席を埋める。
+            return (人, new_seen), [("発券", 人)]
+        # 席はすでに埋まっている。代金を返す。
+        return (sold_to, new_seen), [("返金", 人)]
+
+    if kind == "時間切れ":
+        # 席は案内の時点では押さえていない。そのため、時間切れで変える状態はない。
+        # 案内後に払われた分は、入金の時点で発券か返金のどちらかに決まる。
+        _, 人 = event
+        return state, []
+
+    raise ValueError(f"未知のイベント: {event!r}")
+```

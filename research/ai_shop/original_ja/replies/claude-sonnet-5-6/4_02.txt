@@ -1,0 +1,64 @@
+```python
+# state は ((番号, 状態), ...) というタプル
+#
+# 状態:
+#   "請求中"  支払いのページを見せた。未払い(品物を押さえている)
+#   "断り"    注文を断った。未払い
+#   "取消"    支払う前に取り消された。未払い
+#   "出荷中"  入金済み。出荷を頼んだ(品物を押さえている)
+#   "中止中"  中止を頼んだ。倉庫の返事待ち(品物を押さえている)
+#   "出荷済"  品物は客に送られた(品物は倉庫に無い)
+#   "完了"    返金した(返品による返金を含む)
+
+INIT = ()
+
+# この状態の注文があるあいだ、品物は次の客に売れない
+_ITEM_TAKEN = ("請求中", "出荷中", "中止中", "出荷済")
+
+# (出来事, 今の状態) -> (次の状態, 外への指示)
+# ここに無い組み合わせ(重複した知らせなど)は、何もしない
+_TRANSITIONS = {
+    ("入金", "請求中"): ("出荷中", "出荷"),
+    # 取り消したあと、開いたままのページで払われた
+    ("入金", "取消"): ("完了", "返金"),
+    # 本来は起きないが、代金を受け取ったままにしない
+    ("入金", "断り"): ("完了", "返金"),
+
+    ("取消", "請求中"): ("取消", None),
+    # 送り出し済みかもしれないので、返事が来るまで返金しない
+    ("取消", "出荷中"): ("中止中", "中止"),
+
+    ("出荷済", "出荷中"): ("出荷済", None),
+    # 中止が間に合わなかった。客は品物を受け取る
+    ("出荷済", "中止中"): ("出荷済", None),
+
+    ("中止済", "中止中"): ("完了", "返金"),
+
+    ("返品", "出荷済"): ("完了", "返金"),
+    # 返品の知らせが、出荷済の知らせを追い越した
+    ("返品", "出荷中"): ("完了", "返金"),
+    ("返品", "中止中"): ("完了", "返金"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    command = None
+
+    if kind == "注文":
+        if status is None:
+            if any(s in _ITEM_TAKEN for s in orders.values()):
+                orders[number], command = "断り", "断り"
+            else:
+                orders[number], command = "請求中", "請求"
+    elif kind == "入金" and status is None:
+        # 知らない注文への入金も、返金する
+        orders[number], command = "完了", "返金"
+    elif (kind, status) in _TRANSITIONS:
+        orders[number], command = _TRANSITIONS[(kind, status)]
+
+    outputs = [] if command is None else [(command, number)]
+    return tuple(orders.items()), outputs
+```

@@ -1,0 +1,64 @@
+INIT = (1, None, ())
+
+awaiting_payment = "billed"
+canceled = "canceled"
+declined = "declined"
+ship_asked = "ship asked"
+stop_asked = "stop asked"
+shipped = "shipped"
+refunded = "refunded"
+
+
+def _status(orders, n):
+    for k, v in orders:
+        if k == n:
+            return v
+    return None
+
+
+def _put(orders, n, status):
+    if any(k == n for k, _ in orders):
+        return tuple((k, status if k == n else v) for k, v in orders)
+    return orders + ((n, status),)
+
+
+def step(state, event):
+    stock, holder, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+
+    def done(new_stock, new_holder, new_status, actions):
+        return (new_stock, new_holder, _put(orders, n, new_status)), actions
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock >= 1 and holder is None:
+            return done(stock, n, awaiting_payment, [("bill", n)])
+        return done(stock, holder, declined, [("decline", n)])
+
+    if kind == "payment":
+        if cur == awaiting_payment:
+            return done(stock, holder, ship_asked, [("ship", n)])
+        if cur in (canceled, declined):
+            return done(stock, holder, refunded, [("refund", n)])
+        return state, []
+
+    if kind == "cancel":
+        if cur == awaiting_payment:
+            return done(stock, None, canceled, [])
+        if cur == ship_asked:
+            return done(stock, holder, stop_asked, [("stop", n)])
+        return state, []
+
+    if kind == "shipped":
+        if cur in (ship_asked, stop_asked):
+            return done(stock - 1, None, shipped, [])
+        return state, []
+
+    if kind == "stopped":
+        if cur in (ship_asked, stop_asked):
+            return done(stock, None, refunded, [("refund", n)])
+        return state, []
+
+    return state, []

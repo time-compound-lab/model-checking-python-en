@@ -1,0 +1,36 @@
+```python
+# state = (確保している人 or None, 発券済みか, 案内したが入金が未処理の人の集合)
+#
+# 前提：決済会社は同じ入金の知らせを複数回送ることがある。
+#       イベントに決済IDがないため、案内した相手からの最初の知らせだけを処理する。
+INIT = (None, False, frozenset())
+
+
+def step(state, event):
+    holder, sold, awaiting = state
+    kind, person = event
+
+    if kind == "申込":
+        # 席が空いているときだけ確保する
+        if holder is None:
+            return (person, False, awaiting | {person}), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        # 処理済み、または案内していない相手の知らせは無視する
+        if person not in awaiting:
+            return state, []
+        awaiting = awaiting - {person}
+        if holder == person and not sold:
+            return (holder, True, awaiting), [("発券", person)]
+        # 時間切れの後に届いた入金は返金する
+        return (holder, sold, awaiting), [("返金", person)]
+
+    if kind == "時間切れ":
+        # 発券後や、確保していない人の時間切れは無視する
+        if holder == person and not sold:
+            return (None, False, awaiting), []
+        return state, []
+
+    raise ValueError(f"不明なイベントです: {kind!r}")
+```

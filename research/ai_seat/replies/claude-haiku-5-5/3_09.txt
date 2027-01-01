@@ -1,0 +1,50 @@
+INIT = (None, (), ())
+
+_paid = 1
+_ticket = 2
+_refund = 3
+
+
+def _add(table, person, queue):
+    for i, row in enumerate(table):
+        if row[0] == person:
+            new_row = row[:queue] + (row[queue] + 1,) + row[queue + 1:]
+            return table[:i] + (new_row,) + table[i + 1:]
+    new_row = [person, 0, 0, 0]
+    new_row[queue] = 1
+    return table + (tuple(new_row),)
+
+
+def step(state, event):
+    seat, received, tally = state
+    kind = event[0]
+
+    if kind == "request":
+        person = event[1]
+        if seat is None:
+            return (("on hold", person), received, tally), [("page", person)]
+        return state, []
+
+    if kind == "timeout":
+        person = event[1]
+        if seat == ("on hold", person):
+            return (None, received, tally), []
+        return state, []
+
+    if kind == "payment":
+        _, person, number = event
+        if (person, number) in received:
+            return state, []
+
+        received = received + ((person, number),)
+        tally = _add(tally, person, _paid)
+
+        if seat is None or seat == ("on hold", person):
+            new_seat = ("sold", person)
+            tally = _add(tally, person, _ticket)
+            return (new_seat, received, tally), [("ticket", person)]
+
+        tally = _add(tally, person, _refund)
+        return (seat, received, tally), [("refund", person)]
+
+    raise ValueError(f"unknown event: {event!r}")

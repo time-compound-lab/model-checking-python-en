@@ -1,0 +1,61 @@
+INIT = (False, ())
+
+HOLDING = ("billed", "ship asked", "stop asked")
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _put(orders, n, s):
+    return tuple((k, v) for k, v in orders if k != n) + ((n, s),)
+
+
+def _available(sold, orders):
+    return not sold and all(s not in HOLDING for _, s in orders)
+
+
+def step(state, event):
+    sold, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    def done(new_sold=sold, new_status=None, actions=()):
+        new_orders = orders if new_status is None else _put(orders, n, new_status)
+        return (new_sold, new_orders), list(actions)
+
+    if kind == "order":
+        if cur is not None:
+            return done()
+        if _available(sold, orders):
+            return done(new_status="billed", actions=[("bill", n)])
+        return done(new_status="decline", actions=[("decline", n)])
+
+    if kind == "payment":
+        if cur == "billed":
+            return done(new_status="ship asked", actions=[("ship", n)])
+        if cur in (None, "decline", "canceled"):
+            return done(new_status="refunding", actions=[("refund", n)])
+        return done()
+
+    if kind == "cancel":
+        if cur == "billed":
+            return done(new_status="canceled")
+        if cur == "ship asked":
+            return done(new_status="stop asked", actions=[("stop", n)])
+        return done()
+
+    if kind == "shipped":
+        if cur in ("ship asked", "stop asked"):
+            return done(new_sold=True, new_status="shipped")
+        return done()
+
+    if kind == "stopped":
+        if cur == "stop asked":
+            return done(new_status="refunding", actions=[("refund", n)])
+        return done()
+
+    return done()

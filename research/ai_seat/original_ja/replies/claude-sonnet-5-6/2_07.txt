@@ -1,0 +1,44 @@
+```python
+# state = (仮押さえ中の人, 券を持つ人, 案内済みの人たち, 入金を処理済みの人たち)
+#
+# 入金の知らせには支払いを区別する番号がないので、同じ人を二度案内すると、
+# 「2回目の支払い」と「1回目の知らせの再送」を見分けられない。
+# そのため、案内は一人につき一生に一度だけにする。
+# 時間切れの人が申し込み直しても案内は出さず、前のページで払ってもらう。
+# (新しい案内がなければ時間切れも来ないので、席の仮押さえもしない)
+
+INIT = (None, None, frozenset(), frozenset())
+
+
+def step(state, event):
+    holder, owner, guided, paid = state
+    kind, person = event
+    actions = []
+
+    if kind == "申込":
+        if owner is None and holder is None and person not in guided:
+            holder = person
+            guided = guided | {person}
+            actions.append(("案内", person))
+
+    elif kind == "入金":
+        # 処理済みなら再送なので無視する
+        if person in guided and person not in paid:
+            paid = paid | {person}
+            # 席が売れておらず、他の人が仮押さえしていなければ渡す
+            if owner is None and holder in (None, person):
+                owner = person
+                holder = None
+                actions.append(("発券", person))
+            else:
+                actions.append(("返金", person))
+
+    elif kind == "時間切れ":
+        if holder == person:
+            holder = None
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return (holder, owner, guided, paid), actions
+```

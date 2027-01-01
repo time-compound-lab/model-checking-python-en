@@ -1,0 +1,80 @@
+```python
+from typing import FrozenSet, List, Tuple
+
+# 注文の状態
+AWAITING = "請求中"          # 支払いのページを見せた。品物を押さえている
+CANCELLED = "取消済"         # 払われる前に取り消した。品物は押さえていない
+SHIP_REQUESTED = "出荷依頼中"  # 代金が払われ、出荷を頼んだ。品物を押さえている
+CANCEL_REQUESTED = "中止依頼中"  # 出荷を頼んだあとで取り消した。中止を頼み、返事待ち
+SHIPPED = "出荷済"           # 品物を送り出した。客が持っている
+REFUNDED = "返金済"          # 返金を頼んだ。最終状態
+REJECTED = "断り済"          # 受けられないと伝えた
+
+# 品物を押さえている状態
+HOLDING = frozenset({AWAITING, SHIP_REQUESTED, CANCEL_REQUESTED})
+
+# state = (棚にある品物の数, 注文の集まり)
+#   注文の集まり: frozenset of (番号, 状態)
+INIT: Tuple[int, FrozenSet[Tuple[str, str]]] = (1, frozenset())
+
+
+def _status_of(orders, n):
+    for oid, st in orders:
+        if oid == n:
+            return st
+    return None
+
+
+def _with(orders, n, st):
+    rest = frozenset(p for p in orders if p[0] != n)
+    return rest | frozenset({(n, st)})
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _status_of(orders, n)
+    holders = sum(1 for _, st in orders if st in HOLDING)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock - holders > 0:
+            return (stock, _with(orders, n, AWAITING)), [("請求", n)]
+        return (stock, _with(orders, n, REJECTED)), [("断り", n)]
+
+    if kind == "入金":
+        if cur is None or cur in (CANCELLED, REJECTED):
+            # 取り消し後や断り後に払われた、または注文の記録がない代金は返す
+            return (stock, _with(orders, n, REFUNDED)), [("返金", n)]
+        if cur == AWAITING:
+            return (stock, _with(orders, n, SHIP_REQUESTED)), [("出荷", n)]
+        # 同じ入金の知らせが重複した場合などは何もしない
+        return state, []
+
+    if kind == "取消":
+        if cur == AWAITING:
+            return (stock, _with(orders, n, CANCELLED)), []
+        if cur == SHIP_REQUESTED:
+            return (stock, _with(orders, n, CANCEL_REQUESTED)), [("中止", n)]
+        # 出荷後や、すでに取り消し中の注文は変えない
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            # 中止を頼んでいても、先に送り出されていれば客は品物を受け取る
+            return (stock - 1, _with(orders, n, SHIPPED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == CANCEL_REQUESTED:
+            return (stock, _with(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur == SHIPPED:
+            return (stock + 1, _with(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    return state, []
+```

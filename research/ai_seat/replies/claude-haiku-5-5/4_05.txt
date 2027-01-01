@@ -1,0 +1,44 @@
+INIT = (None, None, frozenset(), ())
+
+
+def _bump(ledger, p, paid=0, issued=0, refunded=0):
+    out = []
+    found = False
+    for q, a, b, c in ledger:
+        if q == p:
+            out.append((q, a + paid, b + issued, c + refunded))
+            found = True
+        else:
+            out.append((q, a, b, c))
+    if not found:
+        out.append((p, paid, issued, refunded))
+    return tuple(out)
+
+
+def step(state, event):
+    holder, pending, pages, ledger = state
+    kind, p = event
+
+    if kind == "request":
+        if holder is None and pending is None and p not in pages:
+            return (holder, p, pages | {p}, ledger), [("page", p)]
+        return state, []
+
+    if kind == "payment":
+        if p not in pages:
+            return state, []
+        new_pages = pages - {p}
+        new_pending = None if pending == p else pending
+        if holder is None:
+            new_holder = p
+            new_ledger = _bump(ledger, p, paid=1, issued=1)
+            return (new_holder, new_pending, new_pages, new_ledger), [("ticket", p)]
+        new_ledger = _bump(ledger, p, paid=1, refunded=1)
+        return (holder, new_pending, new_pages, new_ledger), [("refund", p)]
+
+    if kind == "timeout":
+        if pending == p:
+            return (holder, None, pages, ledger), []
+        return state, []
+
+    return state, []

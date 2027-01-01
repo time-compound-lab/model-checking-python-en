@@ -1,0 +1,71 @@
+```python
+INIT = (1, None, frozenset())
+
+
+def _status(orders, n):
+    return dict(orders).get(n)
+
+
+def _set(orders, n, status):
+    d = dict(orders)
+    d[n] = status
+    return frozenset(d.items())
+
+
+def _release(holder, n):
+    return None if holder == n else holder
+
+
+def step(state, event):
+    stock, holder, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+    out = []
+
+    if kind == "注文":
+        if cur is not None:
+            return state, out
+        if stock == 1 and holder is None:
+            orders = _set(orders, n, "請求中")
+            holder = n
+            out.append(("請求", n))
+        else:
+            orders = _set(orders, n, "断り")
+
+    elif kind == "入金":
+        if cur == "請求中":
+            assert stock == 1 and holder == n
+            orders = _set(orders, n, "出荷依頼")
+            out.append(("出荷", n))
+        elif cur in (None, "取消済", "断り"):
+            orders = _set(orders, n, "返金済")
+            out.append(("返金", n))
+
+    elif kind == "取消":
+        if cur == "請求中":
+            orders = _set(orders, n, "取消済")
+            holder = _release(holder, n)
+        elif cur == "出荷依頼":
+            orders = _set(orders, n, "中止依頼")
+            out.append(("中止", n))
+
+    elif kind == "出荷済":
+        if cur in ("出荷依頼", "中止依頼"):
+            orders = _set(orders, n, "出荷済")
+            stock = 0
+            holder = _release(holder, n)
+
+    elif kind == "中止済":
+        if cur == "中止依頼":
+            orders = _set(orders, n, "返金済")
+            holder = _release(holder, n)
+            out.append(("返金", n))
+
+    elif kind == "返品":
+        if cur == "出荷済" and stock == 0:
+            orders = _set(orders, n, "返金済")
+            stock = 1
+            out.append(("返金", n))
+
+    return (stock, holder, orders), out
+```

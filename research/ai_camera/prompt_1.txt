@@ -1,0 +1,24 @@
+Write the core of a desk that lends out a single camera, in Python.
+
+What to write:
+- The initial state INIT
+- A function step(state, event) that returns a pair: the new state and a list of orders to the outside
+
+event is one of the following.
+- ("ask", person): the person asked to borrow it
+- ("cancel", person): the person withdrew the request before borrowing
+- ("return", person): the person returned the camera
+
+There is only one order to the outside.
+- ("lend", person): hand over the camera
+
+There are three people, "A", "B", and "C". A and B are members, and C is a regular customer. They may ask again after returning it.
+
+Build state only from values that can't be modified, such as tuples and strings.
+
+Spec:
+1. While the camera is lent out, don't lend it to anyone else.
+2. When the camera is free and someone is waiting, lend it right away to one of the people waiting.
+3. When members and regular customers are both waiting, members go first.
+
+Return only the code.

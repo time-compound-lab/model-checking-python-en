@@ -1,0 +1,41 @@
+```python
+# state = (券を持つ人, 時間切れを待っている人, 使っていない支払いのページを持つ人たち)
+#
+# 案内は一人につき一度しかしないので、入金の知らせは最初の一通だけが本物の支払いで、
+# 二通目以降は再送とみなせる。
+# 券が未発行のうちに払った人には必ず券を渡すので、返金が起きるのは発券後だけになる。
+INIT = (None, None, ())
+
+
+def step(state, event):
+    holder, waiting, unused = state
+    kind, person = event
+    actions = []
+
+    if kind == "申込":
+        if holder is None and waiting is None and person not in unused:
+            waiting = person
+            unused = unused + (person,)
+            actions.append(("案内", person))
+
+    elif kind == "入金":
+        # unused にいない人の知らせは再送なので、何もしない
+        if person in unused:
+            unused = tuple(p for p in unused if p != person)
+            if holder is None:
+                holder = person
+                waiting = None
+                actions.append(("発券", person))
+            else:
+                actions.append(("返金", person))
+
+    elif kind == "時間切れ":
+        # ページは引き続き使えるので、unused からは外さない
+        if waiting == person:
+            waiting = None
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return (holder, waiting, unused), actions
+```

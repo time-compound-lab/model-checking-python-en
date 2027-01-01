@@ -1,0 +1,72 @@
+INIT = ()
+
+ORDERED = "ordered"
+REJECTED = "declined"
+CANCELLED = "canceled"
+SHIP_REQUESTED = "ship asked"
+CANCEL_REQUESTED = "stop asked"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+
+_HOLDING = (SHIP_REQUESTED, CANCEL_REQUESTED, SHIPPED)
+
+_KNOWN_EVENTS = ("order", "payment", "cancel", "shipped", "stopped")
+
+
+def _get(state, n):
+    for k, s in state:
+        if k == n:
+            return s
+    return None
+
+
+def _put(state, n, status):
+    if _get(state, n) is None:
+        return state + ((n, status),)
+    return tuple((k, status if k == n else s) for k, s in state)
+
+
+def _item_free(state):
+    return all(s not in _HOLDING for _, s in state)
+
+
+def step(state, event):
+    kind, n = event
+
+    if kind not in _KNOWN_EVENTS:
+        raise ValueError(f"unknown event: {kind}")
+
+    cur = _get(state, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if _item_free(state):
+            return _put(state, n, ORDERED), [("bill", n)]
+        return _put(state, n, REJECTED), [("decline", n)]
+
+    if kind == "payment":
+        if cur == ORDERED and _item_free(state):
+            return _put(state, n, SHIP_REQUESTED), [("ship", n)]
+        if cur in (ORDERED, REJECTED, CANCELLED):
+            return _put(state, n, REFUNDED), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == ORDERED:
+            return _put(state, n, CANCELLED), []
+        if cur == SHIP_REQUESTED:
+            return _put(state, n, CANCEL_REQUESTED), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            return _put(state, n, SHIPPED), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == CANCEL_REQUESTED:
+            return _put(state, n, REFUNDED), [("refund", n)]
+        return state, []
+
+    return state, []

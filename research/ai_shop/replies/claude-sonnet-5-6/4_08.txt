@@ -1,0 +1,71 @@
+FREE = ("free",)
+GONE = ("outside",)
+
+UNPAID = "unpaid"
+REFUSED = "declined"
+DROPPED = "canceled unpaid"
+SHIPPING = "awaiting shipment"
+STOPPING = "awaiting stop"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+
+INIT = (FREE, ())
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, number = event
+    table = dict(orders)
+    status = table.get(number)
+    commands = []
+
+    if kind == "order":
+        if status is None:
+            if shelf == FREE:
+                shelf = ("reserved", number)
+                status = UNPAID
+                commands.append(("bill", number))
+            else:
+                status = REFUSED
+                commands.append(("decline", number))
+
+    elif kind == "payment":
+        if status == UNPAID:
+            status = SHIPPING
+            commands.append(("ship", number))
+        elif status in (DROPPED, REFUSED, None):
+            status = REFUNDED
+            commands.append(("refund", number))
+
+    elif kind == "cancel":
+        if status == UNPAID:
+            status = DROPPED
+            shelf = FREE
+        elif status == SHIPPING:
+            status = STOPPING
+            commands.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in (SHIPPING, STOPPING):
+            status = SHIPPED
+            shelf = GONE
+
+    elif kind == "stopped":
+        if status in (SHIPPING, STOPPING):
+            status = REFUNDED
+            shelf = FREE
+            commands.append(("refund", number))
+
+    elif kind == "returned":
+        if status in (SHIPPED, SHIPPING, STOPPING):
+            status = REFUNDED
+            shelf = FREE
+            commands.append(("refund", number))
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    if status is not None:
+        table[number] = status
+
+    return (shelf, tuple(table.items())), commands

@@ -1,0 +1,69 @@
+```python
+"""1種類・在庫1個の通販の、注文受付の中心部分。
+
+state は (番号, 状況) の組を並べたタプル。状況は次のどれか。
+
+  請求済  支払いのページを見せた。まだ払われていない
+  辞退    支払い前に断ったか、取り消された。払われたら返金する
+  出荷中  代金が払われ、倉庫に出荷を頼んだ
+  中止中  倉庫に中止を頼み、返事を待っている
+  出荷済  品物を送り出した
+  返金済  代金を返した
+
+品物を押さえるのは、代金が払われた時点。支払いのページは複数の客に
+見せることがあり、先に払った客が品物を受け取り、後の客には返金する。
+"""
+
+INIT = ()
+
+# この状況の注文がある間、品物はほかの注文に回せない
+_HOLDS_ITEM = ("出荷中", "中止中", "出荷済")
+
+
+def step(state, event):
+    """出来事を一つ処理し、(新しい状態, 指示のリスト) を返す。"""
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    available = not any(s in _HOLDS_ITEM for s in orders.values())
+    actions = []
+
+    def move(new_status, action=None):
+        orders[number] = new_status
+        if action is not None:
+            actions.append((action, number))
+
+    if kind == "注文":
+        if status is None:
+            if available:
+                move("請求済", "請求")
+            else:
+                move("辞退", "断り")
+
+    elif kind == "入金":
+        if status == "請求済" and available:
+            move("出荷中", "出荷")
+        elif status in (None, "請求済", "辞退"):
+            move("返金済", "返金")
+        # それ以外は、同じ入金の知らせがもう一度届いたもの
+
+    elif kind == "取消":
+        if status == "請求済":
+            move("辞退")
+        elif status == "出荷中":
+            # もう送り出されているかもしれないので、返事が来るまで返金しない
+            move("中止中", "中止")
+
+    elif kind == "出荷済":
+        if status in ("出荷中", "中止中"):
+            move("出荷済")
+
+    elif kind == "中止済":
+        if status in ("出荷中", "中止中"):
+            move("返金済", "返金")
+
+    else:
+        raise ValueError(f"知らない出来事です: {kind!r}")
+
+    return tuple(orders.items()), actions
+```

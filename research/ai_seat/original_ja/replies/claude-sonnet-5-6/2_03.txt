@@ -1,0 +1,44 @@
+```python
+# 入金の知らせには支払いを区別する番号がないため、案内は一人につき生涯で一度だけ出す。
+# これにより支払いは一人 1 回までになり、二度目以降の入金はすべて再送とみなせる。
+#
+# この方式の制限：
+# - 時間切れの人が再び申し込んでも、案内も席の確保もしない（以前のページで払う）。
+# - 返金された人は、席が空いても買い直せない。
+#   これを可能にするには、案内と入金の知らせに支払い番号が必要。
+
+# state = (支払い待ちの人, 券を持つ人, 案内済みの人, 入金済みの人)
+INIT = (None, None, frozenset(), frozenset())
+
+
+def step(state, event):
+    holder, owner, guided, paid = state
+    kind, person = event
+    actions = []
+
+    if kind == "申込":
+        if owner is None and holder is None and person not in guided:
+            holder = person
+            guided = guided | {person}
+            actions.append(("案内", person))
+
+    elif kind == "入金":
+        if person not in paid:
+            paid = paid | {person}
+            # 席が空いていれば、時間切れ後の支払いでも券を渡す
+            if owner is None and holder in (None, person):
+                owner = person
+                holder = None
+                actions.append(("発券", person))
+            else:
+                actions.append(("返金", person))
+
+    elif kind == "時間切れ":
+        if holder == person:
+            holder = None
+
+    else:
+        raise ValueError(f"未知のイベントです: {kind!r}")
+
+    return (holder, owner, guided, paid), actions
+```

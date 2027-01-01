@@ -1,0 +1,58 @@
+```python
+from typing import Optional, Tuple, List
+
+# state = (持ち主, 会員の待ち列, 一般の待ち列, 会員を連続で先に貸した回数)
+INIT: Tuple[Optional[str], Tuple[str, ...], Tuple[str, ...], int] = (None, (), (), 0)
+
+MEMBERS = frozenset({"A", "B"})
+GUESTS = frozenset({"C"})
+MAX_MEMBER_STREAK = 2  # 一般の客が待っているとき、会員を続けて先に貸す上限（飢餓防止）
+
+
+def _grant_next(holder, members, guests, streak):
+    """カメラが空いていれば、次の人に貸し出す。"""
+    if holder is not None or (not members and not guests):
+        return (holder, members, guests, streak), []
+
+    if members and (not guests or streak < MAX_MEMBER_STREAK):
+        person = members[0]
+        members = members[1:]
+        streak = streak + 1 if guests else 0
+    else:
+        person = guests[0]
+        guests = guests[1:]
+        streak = 0
+
+    return (person, members, guests, streak), [("貸出", person)]
+
+
+def step(state, event):
+    holder, members, guests, streak = state
+    kind, person = event
+
+    if kind == "申込":
+        if person == holder or person in members or person in guests:
+            return state, []
+        if person in MEMBERS:
+            members = members + (person,)
+        else:
+            guests = guests + (person,)
+
+    elif kind == "取消":
+        if person in members:
+            members = tuple(p for p in members if p != person)
+        elif person in guests:
+            guests = tuple(p for p in guests if p != person)
+        else:
+            return state, []
+
+    elif kind == "返却":
+        if person != holder:
+            return state, []
+        holder = None
+
+    else:
+        raise ValueError(f"未知のイベント: {kind}")
+
+    return _grant_next(holder, members, guests, streak)
+```

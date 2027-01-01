@@ -1,0 +1,102 @@
+from typing import Any, NamedTuple, Optional
+
+declined = "declined"
+billed = "billed"
+canceled = "canceled"
+ship_asked = "ship asked"
+stop_asked = "stop asked"
+shipped = "shipped"
+refunded = "refunded"
+
+PAID_STATUSES = (ship_asked, stop_asked, shipped, refunded)
+
+
+class State(NamedTuple):
+    stock: int
+    holder: Optional[Any]
+    orders: tuple
+
+
+INIT = State(stock=1, holder=None, orders=())
+
+
+def _get(orders, n):
+    for num, status in orders:
+        if num == n:
+            return status
+    return None
+
+
+def _put(orders, n, status):
+    if any(num == n for num, _ in orders):
+        return tuple((num, status if num == n else s) for num, s in orders)
+    return orders + ((n, status),)
+
+
+def _on_order(state, n, status):
+    if status is not None:
+        return state, []
+    if state.holder is None and state.stock > 0:
+        new = State(state.stock, n, _put(state.orders, n, billed))
+        return new, [("bill", n)]
+    new = State(state.stock, state.holder, _put(state.orders, n, declined))
+    return new, [("decline", n)]
+
+
+def _on_paid(state, n, status):
+    if status == billed:
+        new = State(state.stock, state.holder, _put(state.orders, n, ship_asked))
+        return new, [("ship", n)]
+    if status in PAID_STATUSES:
+        return state, []
+    new = State(state.stock, state.holder, _put(state.orders, n, refunded))
+    return new, [("refund", n)]
+
+
+def _on_cancel(state, n, status):
+    if status == billed:
+        new = State(state.stock, None, _put(state.orders, n, canceled))
+        return new, []
+    if status == ship_asked:
+        new = State(state.stock, state.holder, _put(state.orders, n, stop_asked))
+        return new, [("stop", n)]
+    return state, []
+
+
+def _on_shipped(state, n, status):
+    if status in (ship_asked, stop_asked):
+        new = State(state.stock - 1, None, _put(state.orders, n, shipped))
+        return new, []
+    return state, []
+
+
+def _on_stopped(state, n, status):
+    if status in (ship_asked, stop_asked):
+        new = State(state.stock, None, _put(state.orders, n, refunded))
+        return new, [("refund", n)]
+    return state, []
+
+
+def _on_returned(state, n, status):
+    if status == shipped:
+        new = State(state.stock + 1, None, _put(state.orders, n, refunded))
+        return new, [("refund", n)]
+    return state, []
+
+
+_HANDLERS = {
+    "order": _on_order,
+    "payment": _on_paid,
+    "cancel": _on_cancel,
+    "shipped": _on_shipped,
+    "stopped": _on_stopped,
+    "returned": _on_returned,
+}
+
+
+def step(state, event):
+    kind, n = event
+    handler = _HANDLERS.get(kind)
+    if handler is None:
+        raise ValueError(f"unknown event: {kind}")
+    return handler(state, n, _get(state.orders, n))

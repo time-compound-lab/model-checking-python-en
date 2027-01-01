@@ -1,0 +1,60 @@
+BILLED = "billed"
+SHIPPING = "awaiting shipment"
+STOPPING = "awaiting stop"
+SHIPPED = "sent out"
+CLOSED = "ended unpaid"
+DONE = "complete"
+
+OCCUPYING = (BILLED, SHIPPING, STOPPING, SHIPPED)
+
+INIT = ()
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    actions = []
+
+    if kind == "order":
+        if status is None:
+            if any(s in OCCUPYING for s in orders.values()):
+                orders[number] = CLOSED
+                actions.append(("decline", number))
+            else:
+                orders[number] = BILLED
+                actions.append(("bill", number))
+
+    elif kind == "payment":
+        if status == BILLED:
+            orders[number] = SHIPPING
+            actions.append(("ship", number))
+        elif status == CLOSED:
+            orders[number] = DONE
+            actions.append(("refund", number))
+
+    elif kind == "cancel":
+        if status is None or status == BILLED:
+            orders[number] = CLOSED
+        elif status == SHIPPING:
+            orders[number] = STOPPING
+            actions.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in (SHIPPING, STOPPING):
+            orders[number] = SHIPPED
+
+    elif kind == "stopped":
+        if status == STOPPING:
+            orders[number] = DONE
+            actions.append(("refund", number))
+
+    elif kind == "returned":
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            orders[number] = DONE
+            actions.append(("refund", number))
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return tuple(orders.items()), actions

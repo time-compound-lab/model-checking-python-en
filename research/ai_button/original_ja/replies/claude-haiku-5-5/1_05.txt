@@ -1,0 +1,13 @@
+```python
+def reserve(me):
+    yield ("書く", "確認", me)
+    if (yield ("読む", "申込")) is not None:
+        return False
+    yield ("書く", "申込", me)
+    if (yield ("読む", "確認")) != me:
+        return False
+    if (yield ("読む", "席")) is not None:
+        return False
+    yield ("書く", "席", me)
+    return True
+```

@@ -1,0 +1,97 @@
+```python
+INIT = (1, ())  # (倉庫にある在庫数, ((注文番号, 状態), ...))
+
+待払い = "待払い"
+取消済 = "取消済"
+断り済 = "断り済"
+出荷依頼 = "出荷依頼"
+中止依頼 = "中止依頼"
+返品先行 = "返品先行"
+出荷済 = "出荷済"
+返金依頼 = "返金依頼"
+
+# 在庫の1個を押さえている状態
+押さえ中 = (待払い, 出荷依頼, 中止依頼, 返品先行)
+
+
+def _get(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _put(orders, n, st):
+    if _get(orders, n) is None:
+        return orders + ((n, st),)
+    return tuple((num, st if num == n else s) for num, s in orders)
+
+
+def _holds(orders):
+    return sum(1 for _, s in orders if s in 押さえ中)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+    free = stock - _holds(orders)
+
+    new_stock = stock
+    new_cur = cur
+    out = []
+
+    if kind == "注文":
+        if cur is None:
+            if free > 0:
+                new_cur = 待払い
+                out.append(("請求", n))
+            else:
+                new_cur = 断り済
+                out.append(("断り", n))
+
+    elif kind == "入金":
+        if cur == 待払い:
+            new_cur = 出荷依頼
+            out.append(("出荷", n))
+        elif cur in (取消済, 断り済):
+            new_cur = 返金依頼
+            out.append(("返金", n))
+
+    elif kind == "取消":
+        if cur == 待払い:
+            new_cur = 取消済
+        elif cur == 出荷依頼:
+            new_cur = 中止依頼
+            out.append(("中止", n))
+
+    elif kind == "出荷済":
+        if cur in (出荷依頼, 中止依頼):
+            new_stock = stock - 1
+            new_cur = 出荷済
+        elif cur == 返品先行:
+            # 出荷と返品が両方起きたので在庫は変わらない
+            new_cur = 返金依頼
+            out.append(("返金", n))
+
+    elif kind == "中止済":
+        if cur in (出荷依頼, 中止依頼):
+            new_cur = 返金依頼
+            out.append(("返金", n))
+
+    elif kind == "返品":
+        if cur in (出荷依頼, 中止依頼):
+            # 出荷済の知らせがまだなので、先に記録だけする
+            new_cur = 返品先行
+        elif cur == 出荷済:
+            new_stock = stock + 1
+            new_cur = 返金依頼
+            out.append(("返金", n))
+
+    if new_cur is not None and new_cur != cur:
+        new_orders = _put(orders, n, new_cur)
+    else:
+        new_orders = orders
+
+    return (new_stock, new_orders), out
+```

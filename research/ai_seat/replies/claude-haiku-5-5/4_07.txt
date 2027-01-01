@@ -1,0 +1,34 @@
+from typing import Hashable, FrozenSet, List, Optional, Tuple
+
+State = Tuple[Optional[Hashable], FrozenSet[Hashable], FrozenSet[Hashable]]
+Event = Tuple[str, Hashable]
+Action = Tuple[str, Hashable]
+
+INIT: State = (None, frozenset(), frozenset())
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Action]]:
+    holder, pages, waiting = state
+    kind, person = event
+
+    if kind == "request":
+        if person in pages or holder is not None or waiting:
+            return state, []
+        new_state = (holder, pages | {person}, waiting | {person})
+        return new_state, [("page", person)]
+
+    if kind == "payment":
+        if person not in pages:
+            return state, []
+        pages = pages - {person}
+        waiting = waiting - {person}
+        if holder is None:
+            return (person, pages, waiting), [("ticket", person)]
+        return (holder, pages, waiting), [("refund", person)]
+
+    if kind == "timeout":
+        if person not in waiting:
+            return state, []
+        return (holder, pages, waiting - {person}), []
+
+    raise ValueError(f"unknown event: {kind!r}")

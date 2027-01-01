@@ -1,0 +1,71 @@
+```python
+"""通販注文の状態遷移（品物 1 種類、在庫 1 個）"""
+
+# 状態 = (空いている在庫数, ((注文番号, 注文の状態), ...))
+# 注文を受けた時点で在庫を 1 個取り置くので、出荷を頼んだ注文は必ず品物がある。
+INIT = (1, ())
+
+# 注文の状態
+請求待ち = "請求待ち"   # 請求済み、入金待ち（在庫を取り置き中）
+出荷中 = "出荷中"       # 入金済み、出荷を頼んだ（倉庫の返事待ち）
+中止待ち = "中止待ち"   # 取消により出荷中止を頼んだ（倉庫の返事待ち）
+出荷済 = "出荷済"       # 出荷完了（終了）
+取消済 = "取消済"       # 入金前に取り消し、在庫は戻した
+返金済 = "返金済"       # 返金を頼んだ（終了）
+断り = "断り"           # 在庫不足で受けられなかった
+
+
+def _status(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _with(orders, n, s):
+    if any(k == n for k, _ in orders):
+        return tuple((k, s if k == n else old) for k, old in orders)
+    return orders + ((n, s),)
+
+
+def step(state, event):
+    在庫, orders = state
+    kind, n = event
+    現状 = _status(orders, n)
+
+    if kind == "注文":
+        if 現状 is not None:
+            return state, []
+        if 在庫 >= 1:
+            return (在庫 - 1, _with(orders, n, 請求待ち)), [("請求", n)]
+        return (在庫, _with(orders, n, 断り)), [("断り", n)]
+
+    if kind == "入金":
+        if 現状 == 請求待ち:
+            return (在庫, _with(orders, n, 出荷中)), [("出荷", n)]
+        if 現状 in (取消済, 断り):
+            return (在庫, _with(orders, n, 返金済)), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if 現状 == 請求待ち:
+            return (在庫 + 1, _with(orders, n, 取消済)), []
+        if 現状 == 出荷中:
+            return (在庫, _with(orders, n, 中止待ち)), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if 現状 == 出荷中:
+            return (在庫, _with(orders, n, 出荷済)), []
+        if 現状 == 中止待ち:
+            # 中止が間に合わず出荷された。品物は出たので在庫は戻さず、返金する。
+            return (在庫, _with(orders, n, 返金済)), [("返金", n)]
+        return state, []
+
+    if kind == "中止済":
+        if 現状 == 中止待ち:
+            return (在庫 + 1, _with(orders, n, 返金済)), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"不明なイベント: {event!r}")
+```

@@ -1,0 +1,41 @@
+member = ("A", "B")
+general = ("C",)
+
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    borrower, waiting, member_streak = state
+    kind, person = event
+    orders_out = []
+
+    if kind == "ask":
+        if person != borrower and person not in waiting:
+            waiting = waiting + (person,)
+    elif kind == "cancel":
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "return":
+        if person == borrower:
+            borrower = None
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    if borrower is None and waiting:
+        general_waiting = [p for p in waiting if p in general]
+        members_waiting = [p for p in waiting if p in member]
+
+        if general_waiting and (not members_waiting or member_streak >= 2):
+            next_one = general_waiting[0]
+            member_streak = 0
+        else:
+            next_one = members_waiting[0]
+            member_streak = member_streak + 1 if general_waiting else 0
+
+        waiting = tuple(p for p in waiting if p != next_one)
+        borrower = next_one
+        orders_out.append(("lend", next_one))
+
+    if not any(p in general for p in waiting):
+        member_streak = 0
+
+    return (borrower, waiting, member_streak), orders_out

@@ -1,0 +1,65 @@
+```python
+from typing import NamedTuple, Optional, FrozenSet, Tuple, List, Any
+
+
+class State(NamedTuple):
+    sold: Optional[Any]                   # 券を渡した人（席は一つなので最大一人）
+    reserved: Optional[Any]               # 案内中で席を押さえている人
+    opened: FrozenSet[Any]                # 未使用の支払いページを持つ人
+    ledger: Tuple[Tuple[Any, int, int], ...]  # (人, 払った回数, 渡した券＋返金の数)
+
+
+INIT = State(sold=None, reserved=None, opened=frozenset(), ledger=())
+
+
+def _bump(ledger, who, paid=0, out=0):
+    items = list(ledger)
+    for i, (p, pd, o) in enumerate(items):
+        if p == who:
+            items[i] = (p, pd + paid, o + out)
+            return tuple(items)
+    return tuple(items) + ((who, paid, out),)
+
+
+def balanced(state):
+    return all(pd == o for _, pd, o in state.ledger)
+
+
+def step(state, event):
+    kind, who = event
+
+    if kind == "申込":
+        if state.sold is not None:
+            return state, []
+        if state.reserved is not None and state.reserved != who:
+            return state, []
+        new = State(state.sold, who, state.opened | {who}, state.ledger)
+        return new, [("案内", who)]
+
+    if kind == "時間切れ":
+        if state.reserved == who:
+            new = State(state.sold, None, state.opened, state.ledger)
+            return new, []
+        return state, []
+
+    if kind == "入金":
+        # 未使用の支払いページがない入金は、重複か想定外なので無視する
+        if who not in state.opened:
+            return state, []
+
+        opened = state.opened - {who}
+        ledger = _bump(state.ledger, who, paid=1)
+
+        if state.sold is None and state.reserved in (None, who):
+            ledger = _bump(ledger, who, out=1)
+            new = State(who, None, opened, ledger)
+            assert balanced(new)
+            return new, [("発券", who)]
+
+        ledger = _bump(ledger, who, out=1)
+        new = State(state.sold, state.reserved, opened, ledger)
+        assert balanced(new)
+        return new, [("返金", who)]
+
+    raise ValueError(f"未知のイベント: {event!r}")
+```

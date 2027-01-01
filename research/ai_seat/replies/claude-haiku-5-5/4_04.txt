@@ -1,0 +1,35 @@
+INIT = (None, None, ())
+
+
+def _add(items, x):
+    return items if x in items else items + (x,)
+
+
+def _remove(items, x):
+    return tuple(y for y in items if y != x)
+
+
+def step(state, event):
+    seat, waiting, pages = state
+    kind, person = event
+
+    if kind == "request":
+        if seat is not None or waiting is not None:
+            return state, []
+        return (seat, person, _add(pages, person)), [("page", person)]
+
+    if kind == "payment":
+        if person in pages:
+            new_pages = _remove(pages, person)
+            new_waiting = None if waiting == person else waiting
+            if seat is None:
+                return (person, new_waiting, new_pages), [("ticket", person)]
+            return (seat, new_waiting, new_pages), [("refund", person)]
+        return state, [("refund", person)]
+
+    if kind == "timeout":
+        if waiting == person:
+            return (seat, None, pages), []
+        return state, []
+
+    return state, []

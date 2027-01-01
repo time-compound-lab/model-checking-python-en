@@ -1,0 +1,83 @@
+```python
+"""通販の注文を受けるしくみ（品物 1 種類・在庫 1 個）。
+
+state = (在庫数, 注文の並び)
+  在庫数: 0 または 1
+  注文の並び: ((注文番号, 状態), ...)
+  どちらも書き換えられない値（int, tuple, str）だけで作る。
+"""
+
+INIT = (1, ())
+
+# 品物を押さえている状態（ほかの注文には渡せない）
+_HOLDING = frozenset({"page", "paid", "paid_cancel_wait"})
+
+
+def _status(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _with(orders, n, status):
+    if any(k == n for k, _ in orders):
+        return tuple((k, status if k == n else s) for k, s in orders)
+    return orders + ((n, status),)
+
+
+def _held(orders):
+    return any(s in _HOLDING for _, s in orders)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock == 1 and not _held(orders):
+            return (stock, _with(orders, n, "page")), [("請求", n)]
+        return (stock, _with(orders, n, "rejected")), [("断り", n)]
+
+    if kind == "取消":
+        if cur == "page":
+            return (stock, _with(orders, n, "canceled")), []
+        if cur == "paid":
+            # 倉庫の知らせが来るまで品物は押さえたままにする
+            return (stock, _with(orders, n, "paid_cancel_wait")), [("中止", n)]
+        return state, []
+
+    if kind == "入金":
+        if cur == "page":
+            return (stock, _with(orders, n, "paid")), [("出荷", n)]
+        if cur in (None, "rejected", "canceled"):
+            # 取り消し後、または受け付けていない注文への入金は返金
+            return (stock, _with(orders, n, "refunded")), [("返金", n)]
+        # 二重の知らせなど。何もしない
+        return state, []
+
+    if kind == "出荷済":
+        if cur in ("paid", "paid_cancel_wait"):
+            # 取消後に出荷済でも、品物は渡ったので返金はしない
+            return (0, _with(orders, n, "shipped")), []
+        # 返品が先に届いた後の出荷済は無視する
+        return state, []
+
+    if kind == "中止済":
+        if cur in ("paid", "paid_cancel_wait"):
+            return (stock, _with(orders, n, "refunded")), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur in ("paid", "paid_cancel_wait"):
+            # 出荷済の知らせはあとから届くので、それは無視できる状態にする
+            return (1, _with(orders, n, "return_wait_ship")), [("返金", n)]
+        if cur == "shipped":
+            return (1, _with(orders, n, "returned")), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")
+```

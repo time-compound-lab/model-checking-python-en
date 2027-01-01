@@ -1,0 +1,93 @@
+```python
+# 状態は (倉庫の棚にある数, ((注文番号, 状態), ...)) という書き換えられない値だけで作る。
+INIT = (1, ())
+
+# 品物を押さえている状態（棚の数から引く）
+HOLDING = ("請求中", "出荷依頼中", "中止依頼中")
+# 出荷を頼み、倉庫の知らせを待っている状態
+SHIPPING = ("出荷依頼中", "中止依頼中")
+
+
+def _status(orders, no):
+    for n, s in orders:
+        if n == no:
+            return s
+    return None
+
+
+def _put(orders, no, status):
+    new = []
+    found = False
+    for n, s in orders:
+        if n == no:
+            new.append((n, status))
+            found = True
+        else:
+            new.append((n, s))
+    if not found:
+        new.append((no, status))
+    return tuple(new)
+
+
+def _count(orders, statuses):
+    return sum(1 for _, s in orders if s in statuses)
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, no = event
+    cur = _status(orders, no)
+    out = []
+
+    if kind == "注文":
+        if cur is not None:
+            return state, out
+        if shelf - _count(orders, HOLDING) >= 1:
+            orders = _put(orders, no, "請求中")
+            out.append(("請求", no))
+        else:
+            orders = _put(orders, no, "断り済")
+            out.append(("断り", no))
+
+    elif kind == "入金":
+        if cur == "請求中":
+            orders = _put(orders, no, "出荷依頼中")
+            if shelf < _count(orders, SHIPPING):
+                raise RuntimeError("在庫の不整合: 出荷を頼めない")
+            out.append(("出荷", no))
+        elif cur in ("取消済", "断り済"):
+            orders = _put(orders, no, "返金済")
+            out.append(("返金", no))
+        # 出荷依頼中・中止依頼中・出荷済・返金済での入金は重複なので無視
+
+    elif kind == "取消":
+        if cur == "請求中":
+            orders = _put(orders, no, "取消済")
+        elif cur == "出荷依頼中":
+            orders = _put(orders, no, "中止依頼中")
+            out.append(("中止", no))
+        # それ以外は何もしない
+
+    elif kind == "出荷済":
+        if cur in SHIPPING:
+            if shelf < 1:
+                raise RuntimeError("在庫の不整合: 棚に品物がない")
+            orders = _put(orders, no, "出荷済")
+            shelf -= 1
+
+    elif kind == "中止済":
+        if cur in SHIPPING:
+            orders = _put(orders, no, "返金済")
+            out.append(("返金", no))
+
+    elif kind == "返品":
+        if cur == "出荷済":
+            orders = _put(orders, no, "返金済")
+            shelf += 1
+            out.append(("返金", no))
+
+    else:
+        raise ValueError(f"未知のイベント: {kind}")
+
+    return (shelf, orders), out
+```

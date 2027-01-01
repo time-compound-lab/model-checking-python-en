@@ -1,0 +1,18 @@
+```python
+def reserve(me):
+    # 自分の名前を書いて「最後に来た人」を記録する
+    yield ("書く", "受付", me)
+
+    # すでに席が押さえられていれば取れない
+    if (yield ("読む", "席")) is not None:
+        return False
+
+    yield ("書く", "席", me)
+
+    # 途中でほかの人が受付に来ていたら、譲る(二重予約を防ぐ)
+    # この場合は二人とも取れず、席が空いたまま締め切られることがある
+    if (yield ("読む", "受付")) != me:
+        return False
+
+    return True
+```

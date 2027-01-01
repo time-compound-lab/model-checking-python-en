@@ -1,0 +1,72 @@
+```python
+# state = (品物を送り出したか, 品物を押さえている注文の番号 or None, ((番号, 注文の状態), ...))
+#
+# 注文の状態
+#   "請求中"    支払いのページを見せた。入金はまだ
+#   "断り"      注文を断った。入金はまだ
+#   "取消"      入金の前に取り消された
+#   "出荷待ち"  入金され、倉庫に出荷を頼んだ
+#   "中止待ち"  倉庫に中止を頼み、返事を待っている
+#   "出荷済"    品物を渡すことが確定した
+#   "返金済"    代金を返した
+#
+# 支払いのページを見せただけでは品物を押さえない。
+# 先に入金した注文が品物を確保し、後から入金した注文には返金する。
+
+INIT = (False, None, ())
+
+
+def step(state, event):
+    shipped, holder, orders = state
+    table = dict(orders)
+    kind, number = event
+    status = table.get(number)
+    actions = []
+
+    available = not shipped and holder is None
+
+    if kind == "注文":
+        if status is None:
+            if available:
+                table[number] = "請求中"
+                actions.append(("請求", number))
+            else:
+                table[number] = "断り"
+                actions.append(("断り", number))
+
+    elif kind == "入金":
+        # それ以外の状態での入金の知らせは、同じ知らせの再送なので無視する
+        if status in (None, "請求中", "断り", "取消"):
+            if status == "請求中" and available:
+                holder = number
+                table[number] = "出荷待ち"
+                actions.append(("出荷", number))
+            else:
+                table[number] = "返金済"
+                actions.append(("返金", number))
+
+    elif kind == "取消":
+        if status in (None, "請求中", "断り"):
+            table[number] = "取消"
+        elif status == "出荷待ち":
+            # もう送り出されているかもしれないので、返事が来るまで返金しない
+            table[number] = "中止待ち"
+            actions.append(("中止", number))
+
+    elif kind == "出荷済":
+        if holder == number:
+            shipped = True
+            holder = None
+            table[number] = "出荷済"
+
+    elif kind == "中止済":
+        if holder == number:
+            holder = None
+            table[number] = "返金済"
+            actions.append(("返金", number))
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return (shipped, holder, tuple(table.items())), actions
+```

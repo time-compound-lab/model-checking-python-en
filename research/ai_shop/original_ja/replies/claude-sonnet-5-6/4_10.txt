@@ -1,0 +1,70 @@
+```python
+# state = (押さえ, 注文の一覧)
+#
+# 押さえ:
+#   None    品物は倉庫にあり、どの注文のためにも押さえていない
+#   番号    品物はその注文のために押さえているか、その客に送り出されている
+#
+# 注文の一覧: (番号, 状況) の frozenset
+#   "請求中"  支払いのページを見せた(入金待ち)
+#   "断り"    注文を断った
+#   "取消"    入金前に取り消された
+#   "出荷中"  入金があり、出荷を頼んだ
+#   "中止中"  出荷の中止を頼み、倉庫の知らせを待っている
+#   "出荷済"  品物を送り出した
+#   "返金済"  代金を返した
+
+INIT = (None, frozenset())
+
+
+def step(state, event):
+    holder, entries = state
+    orders = dict(entries)
+    kind, number = event
+    status = orders.get(number)
+    commands = []
+
+    if kind == "注文" and status is None:
+        if holder is None:
+            holder = number
+            orders[number] = "請求中"
+            commands.append(("請求", number))
+        else:
+            orders[number] = "断り"
+            commands.append(("断り", number))
+
+    elif kind == "入金":
+        if status == "請求中":
+            orders[number] = "出荷中"
+            commands.append(("出荷", number))
+        elif status in ("取消", "断り"):
+            orders[number] = "返金済"
+            commands.append(("返金", number))
+        # それ以外は、同じ入金の知らせがもう一度届いたもの
+
+    elif kind == "取消":
+        if status == "請求中":
+            orders[number] = "取消"
+            holder = None
+        elif status == "出荷中":
+            # 送り出し済みかもしれないので、倉庫の知らせが来るまで返金しない
+            orders[number] = "中止中"
+            commands.append(("中止", number))
+
+    elif kind == "出荷済" and status in ("出荷中", "中止中"):
+        # 中止が間に合わなければ、客は品物を受け取る
+        orders[number] = "出荷済"
+
+    elif kind == "中止済" and status in ("出荷中", "中止中"):
+        orders[number] = "返金済"
+        holder = None
+        commands.append(("返金", number))
+
+    elif kind == "返品" and status in ("出荷中", "中止中", "出荷済"):
+        # 返品の知らせが、出荷済の知らせより先に届いても扱える
+        orders[number] = "返金済"
+        holder = None
+        commands.append(("返金", number))
+
+    return (holder, frozenset(orders.items())), commands
+```

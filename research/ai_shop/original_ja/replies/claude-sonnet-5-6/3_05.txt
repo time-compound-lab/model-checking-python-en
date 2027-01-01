@@ -1,0 +1,74 @@
+```python
+# state は (番号, 状況) の組を並べたタプル。1 つの番号は 1 回だけ現れる。
+INIT = ()
+
+請求中 = "請求中"          # 支払いのページを見せた。未払い
+未払終了 = "未払終了"      # 断ったか、払う前に取り消された
+出荷依頼中 = "出荷依頼中"  # 出荷を頼み、倉庫の知らせ待ち
+中止依頼中 = "中止依頼中"  # 中止を頼み、倉庫の知らせ待ち
+出荷済 = "出荷済"          # 品物は客の側にある
+返金済 = "返金済"
+
+# 唯一の品物を押さえているか、持ち出している状況
+品物を使用中 = (出荷依頼中, 中止依頼中, 出荷済)
+
+
+def _status(state, number):
+    for n, status in state:
+        if n == number:
+            return status
+    return None
+
+
+def _set(state, number, status):
+    return tuple(p for p in state if p[0] != number) + ((number, status),)
+
+
+def _available(state):
+    return not any(status in 品物を使用中 for _, status in state)
+
+
+def step(state, event):
+    kind, number = event
+    status = _status(state, number)
+    new_status = None
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if _available(state):
+                new_status, commands = 請求中, [("請求", number)]
+            else:
+                new_status, commands = 未払終了, [("断り", number)]
+
+    elif kind == "入金":
+        # 請求中、未払終了、未知の番号だけが初めての入金。ほかは重複
+        if status == 請求中 and _available(state):
+            new_status, commands = 出荷依頼中, [("出荷", number)]
+        elif status in (請求中, 未払終了, None):
+            new_status, commands = 返金済, [("返金", number)]
+
+    elif kind == "取消":
+        if status == 請求中:
+            new_status = 未払終了
+        elif status == 出荷依頼中:
+            # 中止済が届くまでは、返金も品物の解放もしない
+            new_status, commands = 中止依頼中, [("中止", number)]
+
+    elif kind == "出荷済":
+        if status in (出荷依頼中, 中止依頼中):
+            new_status = 出荷済
+
+    elif kind == "中止済":
+        if status in (出荷依頼中, 中止依頼中):
+            new_status, commands = 返金済, [("返金", number)]
+
+    elif kind == "返品":
+        # 返品の知らせが、出荷済の知らせより先に届くこともある
+        if status in 品物を使用中:
+            new_status, commands = 返金済, [("返金", number)]
+
+    if new_status is not None:
+        state = _set(state, number, new_status)
+    return state, commands
+```

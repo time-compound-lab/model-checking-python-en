@@ -1,0 +1,42 @@
+```python
+INIT = (None, None, ())
+# state = (席の持ち主, 案内して待っている人, 未使用の支払いページを持つ人のタプル)
+
+
+def _add(items, x):
+    return items if x in items else items + (x,)
+
+
+def _remove(items, x):
+    return tuple(y for y in items if y != x)
+
+
+def step(state, event):
+    seat, waiting, pages = state
+    kind, person = event
+
+    if kind == "申込":
+        # 席が埋まっている、または別の人が支払いを待っているときは案内しない
+        if seat is not None or waiting is not None:
+            return state, []
+        return (seat, person, _add(pages, person)), [("案内", person)]
+
+    if kind == "入金":
+        # 未使用の支払いページを持つ人からの入金だけを席の支払いとして扱う
+        if person in pages:
+            new_pages = _remove(pages, person)
+            new_waiting = None if waiting == person else waiting
+            if seat is None:
+                return (person, new_waiting, new_pages), [("発券", person)]
+            return (seat, new_waiting, new_pages), [("返金", person)]
+        # ページがない入金（重複や二重払いを含む）は返金する
+        return state, [("返金", person)]
+
+    if kind == "時間切れ":
+        # 待っている人の時間切れだけを処理する。ページは時間切れ後も使えるので残す
+        if waiting == person:
+            return (seat, None, pages), []
+        return state, []
+
+    return state, []
+```

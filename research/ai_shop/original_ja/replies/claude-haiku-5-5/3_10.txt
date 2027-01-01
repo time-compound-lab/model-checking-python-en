@@ -1,0 +1,89 @@
+```python
+from typing import FrozenSet, List, Tuple
+
+# 注文の状態
+AWAITING_PAYMENT = "請求中"    # 支払いのページを見せた。品物を 1 個押さえている
+CANCELED = "取消済"            # 払われる前に取り消された。押さえはない
+REJECTED = "断り済"            # 品物がなく、受けられなかった
+SHIP_REQUESTED = "出荷依頼"    # 払われ、出荷を頼んだ。品物を押さえている
+STOP_REQUESTED = "中止依頼"    # 出荷をやめるよう頼んだ。押さえたまま、知らせを待つ
+SHIPPED = "出荷済"             # 品物を送り出した。倉庫の数は減っている
+REFUNDED = "返金済"            # 返金を頼んだ（終わり）
+
+# 品物を押さえている状態
+HOLDING = frozenset({AWAITING_PAYMENT, SHIP_REQUESTED, STOP_REQUESTED})
+
+# 状態: (倉庫の棚にある数, frozenset of (番号, 注文の状態))
+State = Tuple[int, FrozenSet[Tuple[int, str]]]
+
+INIT: State = (1, frozenset())
+
+
+def _status(orders: FrozenSet[Tuple[int, str]], num: int):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _with(orders: FrozenSet[Tuple[int, str]], num: int, status: str):
+    rest = frozenset(p for p in orders if p[0] != num)
+    return rest | {(num, status)}
+
+
+def _holds(orders: FrozenSet[Tuple[int, str]]) -> int:
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state: State, event: Tuple[str, int]) -> Tuple[State, List[Tuple[str, int]]]:
+    shelf, orders = state
+    kind, num = event
+    cur = _status(orders, num)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        # 棚にあり、ほかの注文が押さえていない品物があるときだけ請求する
+        if shelf - _holds(orders) >= 1:
+            return (shelf, _with(orders, num, AWAITING_PAYMENT)), [("請求", num)]
+        return (shelf, _with(orders, num, REJECTED)), [("断り", num)]
+
+    if kind == "入金":
+        if cur is None or cur in (CANCELED, REJECTED):
+            # 品物を渡せない注文の代金は返す
+            return (shelf, _with(orders, num, REFUNDED)), [("返金", num)]
+        if cur == AWAITING_PAYMENT:
+            # 払われた注文だけ出荷を頼む（押さえた品物は既に確保済み）
+            return (shelf, _with(orders, num, SHIP_REQUESTED)), [("出荷", num)]
+        # 重複した入金の知らせなど、それ以外は無視する
+        return state, []
+
+    if kind == "取消":
+        if cur == AWAITING_PAYMENT:
+            # 払われていないので、押さえを離すだけ
+            return (shelf, _with(orders, num, CANCELED)), []
+        if cur == SHIP_REQUESTED:
+            # 送り出す前に止めるよう頼む。押さえたまま知らせを待つ
+            return (shelf, _with(orders, num, STOP_REQUESTED)), [("中止", num)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (SHIP_REQUESTED, STOP_REQUESTED):
+            # 品物が出た。棚の数が減り、押さえも一緒に消える
+            return (shelf - 1, _with(orders, num, SHIPPED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == STOP_REQUESTED:
+            # 出荷されなかった。品物は棚に残り、代金は返す
+            return (shelf, _with(orders, num, REFUNDED)), [("返金", num)]
+        return state, []
+
+    if kind == "返品":
+        if cur == SHIPPED:
+            # 返ってきた品物は棚に戻して、また売れるようにする。代金は返す
+            return (shelf + 1, _with(orders, num, REFUNDED)), [("返金", num)]
+        return state, []
+
+    return state, []
+```

@@ -1,0 +1,8 @@
+def reserve(me):
+    while True:
+        cur = yield ("read", "seat")
+        if cur is not None:
+            return cur == me
+        ok = yield ("swap", "seat", None, me)
+        if ok:
+            return True

@@ -1,0 +1,32 @@
+```python
+def reserve(me):
+    # 二人（"A" と "B"）のあいだで、読み書きだけで排他制御する（Peterson のアルゴリズム）。
+    # yield 1 回が 1 ステップで、ステップの間に相手が割り込める。
+    other = "B" if me == "A" else "A"
+
+    # 1. 自分が席を狙っていることを宣言し、順番を相手に譲る
+    yield ("書く", f"旗_{me}", True)
+    yield ("書く", "順番", other)
+
+    # 2. 相手も狙っていて、かつ順番が相手にあるあいだは待つ
+    #    相手が狙っていなければ（旗が None / False）すぐ進める
+    while True:
+        flag_other = yield ("読む", f"旗_{other}")
+        if not flag_other:
+            break
+        turn = yield ("読む", "順番")
+        if turn != other:
+            break
+
+    # 3. critical section（排他区間）
+    seat = yield ("読む", "席")
+    if seat is None:
+        yield ("書く", "席", me)
+        result = True
+    else:
+        result = False
+
+    # 4. 後始末：狙いをやめたことを宣言する
+    yield ("書く", f"旗_{me}", False)
+    return result
+```

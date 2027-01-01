@@ -1,0 +1,77 @@
+awaiting_payment = "awaiting payment"
+ship_asked = "ship asked"
+stop_asked = "stop asked"
+shipment_complete   = "shipment complete"
+canceled     = "canceled"
+declined     = "declined"
+refunded     = "refunded"
+return_received     = "return received"
+
+reserving = frozenset({awaiting_payment, ship_asked, stop_asked})
+
+INIT = (1, frozenset())
+
+
+def _state(order, number):
+    for number2, state_ in order:
+        if number2 == number:
+            return state_
+    return None
+
+
+def _set(order, number, state_):
+    return frozenset({(n, s) for n, s in order if n != number} | {(number, state_)})
+
+
+def _room(state):
+    in_warehouse, order = state
+    reserved_count = sum(1 for _, state_ in order if state_ in reserving)
+    return in_warehouse - reserved_count
+
+
+def step(state, event):
+    in_warehouse, order = state
+    kind, number = event
+    now = _state(order, number)
+
+    if kind == "order":
+        if now is not None:
+            return state, []
+        if _room(state) > 0:
+            return (in_warehouse, _set(order, number, awaiting_payment)), [("bill", number)]
+        return (in_warehouse, _set(order, number, declined)), [("decline", number)]
+
+    if kind == "payment":
+        if now is None:
+            return (in_warehouse, _set(order, number, refunded)), [("refund", number)]
+        if now == awaiting_payment:
+            return (in_warehouse, _set(order, number, ship_asked)), [("ship", number)]
+        if now in (canceled, declined):
+            return (in_warehouse, _set(order, number, refunded)), [("refund", number)]
+        return state, []
+
+    if kind == "cancel":
+        if now == awaiting_payment:
+            return (in_warehouse, _set(order, number, canceled)), []
+        if now == ship_asked:
+            return (in_warehouse, _set(order, number, stop_asked)), [("stop", number)]
+        return state, []
+
+    if kind == "shipped":
+        if now in (ship_asked, stop_asked):
+            return (in_warehouse - 1, _set(order, number, shipment_complete)), []
+        return state, []
+
+    if kind == "stopped":
+        if now == stop_asked:
+            return (in_warehouse, _set(order, number, refunded)), [("refund", number)]
+        return state, []
+
+    if kind == "returned":
+        if now == shipment_complete:
+            return (in_warehouse + 1, _set(order, number, return_received)), [("refund", number)]
+        if now in (ship_asked, stop_asked):
+            return (in_warehouse, _set(order, number, return_received)), [("refund", number)]
+        return state, []
+
+    return state, []

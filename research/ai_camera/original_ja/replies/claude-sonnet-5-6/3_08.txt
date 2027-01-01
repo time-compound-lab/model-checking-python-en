@@ -1,0 +1,57 @@
+```python
+MEMBERS = ("A", "B")
+GUEST = "C"
+MAX_MEMBER_STREAK = 2
+
+# state = (借りている人 or None,
+#          待っている人(申込順のタプル),
+#          一般の客が待っているあいだに会員へ貸し出した回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, waiting, streak = state
+    kind, person = event
+
+    if person not in MEMBERS and person != GUEST:
+        raise ValueError(f"unknown person: {person!r}")
+
+    if kind == "申込":
+        # 借りている人と、すでに待っている人の申込は無視する
+        if person != holder and person not in waiting:
+            waiting += (person,)
+    elif kind == "取消":
+        if person in waiting:
+            waiting = tuple(p for p in waiting if p != person)
+            if person == GUEST:
+                streak = 0
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    actions = []
+    if holder is None and waiting:
+        holder, waiting, streak = _choose(waiting, streak)
+        actions.append(("貸出", holder))
+
+    return (holder, waiting, streak), actions
+
+
+def _choose(waiting, streak):
+    """次に借りる人を選び、(その人, 残りの待ち, 新しい回数) を返す。"""
+    guest_waiting = GUEST in waiting
+    first_member = next((p for p in waiting if p in MEMBERS), None)
+
+    if first_member is None or (guest_waiting and streak >= MAX_MEMBER_STREAK):
+        chosen = GUEST
+        streak = 0
+    else:
+        chosen = first_member
+        if guest_waiting:
+            streak += 1
+
+    rest = tuple(p for p in waiting if p != chosen)
+    return chosen, rest, streak
+```

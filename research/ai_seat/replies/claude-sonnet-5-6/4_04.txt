@@ -1,0 +1,23 @@
+INIT = (None, None, ())
+
+
+def step(state, event):
+    holder, waiting, unpaid = state
+    kind, person = event
+
+    if kind == "request":
+        if holder is None and waiting is None and person not in unpaid:
+            return (holder, person, unpaid + (person,)), [("page", person)]
+
+    elif kind == "payment":
+        if person in unpaid:
+            unpaid = tuple(p for p in unpaid if p != person)
+            if holder is None:
+                return (person, None, unpaid), [("ticket", person)]
+            return (holder, waiting, unpaid), [("refund", person)]
+
+    elif kind == "timeout":
+        if person == waiting:
+            return (holder, None, unpaid), []
+
+    return state, []

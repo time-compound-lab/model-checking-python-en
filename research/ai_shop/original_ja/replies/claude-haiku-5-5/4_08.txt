@@ -1,0 +1,82 @@
+```python
+# 状態は (空き数, 注文) の組。どちらも書き換えられない値だけで作る。
+#   空き数: 倉庫にあり、どの注文にも押さえられていない品物の数
+#   注文  : ((番号, 状態), ...) 番号順
+
+INIT = (1, ())
+
+# 注文の状態
+REQ = "請求中"              # 支払いのページを見せ、品物を押さえている。未払い
+CANCELLED = "取消済"        # 未払いのまま取り消した。押さえは解除済み
+REJECTED = "断り済"         # 品物が無く、受け付けなかった
+PAID = "出荷依頼中"         # 払われ、出荷を頼んだ
+CANCEL_WAIT = "中止依頼中"  # 払われたあと取り消され、中止を頼んだ
+SHIPPED = "出荷済"          # 品物を送り出した
+RETURNED = "返品済"         # 返品され、返金し、品物を棚に戻した
+REFUNDED = "返金済"         # 返金した。これで終わり
+
+
+def _get(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _put(orders, num, status):
+    rest = tuple((n, s) for n, s in orders if n != num)
+    return tuple(sorted(rest + ((num, status),), key=lambda p: p[0]))
+
+
+def step(state, event):
+    free, orders = state
+    kind, num = event
+    status = _get(orders, num)  # 知らない注文なら None
+
+    if kind == "注文":
+        if status is not None:  # 同じ注文の重複は無視
+            return state, []
+        if free > 0:
+            # 品物を押さえて、支払いのページを見せる
+            return (free - 1, _put(orders, num, REQ)), [("請求", num)]
+        return (free, _put(orders, num, REJECTED)), [("断り", num)]
+
+    if kind == "入金":
+        if status == REQ:
+            # 押さえてある品物を送る
+            return (free, _put(orders, num, PAID)), [("出荷", num)]
+        if status in (CANCELLED, REJECTED, None):
+            # 品物を渡せない注文の代金は返す
+            return (free, _put(orders, num, REFUNDED)), [("返金", num)]
+        # 払い済みの重複通知など
+        return state, []
+
+    if kind == "取消":
+        if status == REQ:
+            # まだ払われていない。押さえを解除する
+            return (free + 1, _put(orders, num, CANCELLED)), []
+        if status == PAID:
+            # 出荷をやめるよう頼み、倉庫の答えを待つ
+            return (free, _put(orders, num, CANCEL_WAIT)), [("中止", num)]
+        return state, []
+
+    if kind == "出荷済":
+        if status in (PAID, CANCEL_WAIT):
+            # 品物は既に出ていた。押さえは消費済みなので空き数は変えない
+            return (free, _put(orders, num, SHIPPED)), []
+        return state, []
+
+    if kind == "中止済":
+        if status in (PAID, CANCEL_WAIT):
+            # 出荷されなかった。品物は棚に戻り、代金を返す
+            return (free + 1, _put(orders, num, REFUNDED)), [("返金", num)]
+        return state, []
+
+    if kind == "返品":
+        if status == SHIPPED:
+            # 代金を返し、品物をまた売れる状態に戻す
+            return (free + 1, _put(orders, num, RETURNED)), [("返金", num)]
+        return state, []
+
+    return state, []
+```

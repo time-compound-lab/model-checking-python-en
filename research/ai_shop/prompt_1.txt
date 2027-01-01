@@ -1,0 +1,28 @@
+Write the core of a system that takes orders for an online store, in Python. There is one kind of item, and the warehouse has just one of it.
+
+What to write:
+- The initial state INIT
+- A function step(state, event) that returns a pair: the new state and a list of orders to the outside
+
+event is one of the following. The number is different for each order.
+- ("order", number): a customer placed an order
+- ("payment", number): a notice arrived from the payment company that this order has been paid for
+- ("cancel", number): the customer wants to cancel this order
+- ("shipped", number): a notice arrived from the warehouse that this order's item was sent
+- ("stopped", number): a notice arrived from the warehouse that shipping this order was stopped
+
+An order to the outside is one of the following.
+- ("bill", number): show the payment page
+- ("decline", number): say that we can't take the order
+- ("ship", number): ask the warehouse to send the item
+- ("stop", number): ask the warehouse not to ship
+- ("refund", number): give the money back
+
+Build state only from values that can't be modified, such as tuples and strings.
+
+Spec:
+1. Never ask for more shipments than there are items in the warehouse.
+2. Ask for shipment only for orders that have been paid for.
+3. Refund the payment for a canceled order.
+
+Return only the code.

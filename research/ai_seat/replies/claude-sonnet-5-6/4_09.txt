@@ -1,0 +1,21 @@
+INIT = (None, (), ())
+
+
+def step(state, event):
+    waiting, guided, paid = state
+    kind, person = event
+
+    if kind == "request":
+        if not paid and waiting is None and person not in guided:
+            return (person, guided + (person,), paid), [("page", person)]
+
+    elif kind == "payment":
+        if person not in paid:
+            action = "refund" if paid else "ticket"
+            return (None, guided, paid + (person,)), [(action, person)]
+
+    elif kind == "timeout":
+        if person == waiting:
+            return (None, guided, paid), []
+
+    return state, []

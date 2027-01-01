@@ -1,0 +1,72 @@
+```python
+from typing import Any, Tuple
+
+# state = (owner, hold, guides, seen, ledger)
+#   owner  : 券を渡した人。まだ誰にも渡していなければ None
+#   hold   : いま支払いを待たせている人（15 分の枠の中）。なければ None
+#   guides : 案内したが、まだ払いに使われていない支払いページ（人の多重集合、タプル）
+#   seen   : 処理済みの入金番号（frozenset）
+#   ledger : ((人, 払った回数, 券の数, 返金の数), ...)
+
+INIT = (None, None, (), frozenset(), ())
+
+
+def _get(ledger, who):
+    for row in ledger:
+        if row[0] == who:
+            return row
+    return (who, 0, 0, 0)
+
+
+def _add(ledger, who, paid=0, tickets=0, refunds=0):
+    _, p, t, r = _get(ledger, who)
+    row = (who, p + paid, t + tickets, r + refunds)
+    return tuple(x for x in ledger if x[0] != who) + (row,)
+
+
+def _drop(guides, who):
+    lst = list(guides)
+    lst.remove(who)
+    return tuple(lst)
+
+
+def step(state: Tuple[Any, ...], event: Tuple[Any, ...]):
+    owner, hold, guides, seen, ledger = state
+    kind = event[0]
+
+    if kind == "申込":
+        who = event[1]
+        # 席が売れている、または別の人が支払い待ち中なら案内しない
+        if owner is not None or hold is not None:
+            return state, []
+        new_state = (owner, who, guides + (who,), seen, ledger)
+        return new_state, [("案内", who)]
+
+    if kind == "入金":
+        who, num = event[1], event[2]
+        # 同じ支払いの知らせが再び届いた場合は何もしない
+        if num in seen:
+            return state, []
+
+        seen2 = seen | {num}
+        has_guide = who in guides
+        guides2 = _drop(guides, who) if has_guide else guides
+
+        # 席が空いていて、この人に案内があるときだけ発券する
+        if owner is None and has_guide:
+            ledger2 = _add(ledger, who, paid=1, tickets=1)
+            return (who, None, guides2, seen2, ledger2), [("発券", who)]
+
+        # それ以外は返金する（払った回数には必ず数える）
+        ledger2 = _add(ledger, who, paid=1, refunds=1)
+        return (owner, hold, guides2, seen2, ledger2), [("返金", who)]
+
+    if kind == "時間切れ":
+        who = event[1]
+        # 待ち時間だけ終わらせる。案内したページは使えるまま残す
+        if hold == who:
+            return (owner, None, guides, seen, ledger), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")
+```

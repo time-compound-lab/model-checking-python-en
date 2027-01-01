@@ -1,0 +1,15 @@
+def reserve(me):
+    yield ("write", "asker", me)
+
+    taken = yield ("read", "taken")
+    if taken is not None:
+        return False
+
+    yield ("write", "taken", True)
+
+    last = yield ("read", "asker")
+    if last != me:
+        return False
+
+    yield ("write", "seat", me)
+    return True

@@ -1,0 +1,34 @@
+```python
+# state = (仮押さえしている人, 券を持っている人, 処理済みの入金番号)
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    holder, owner, seen = state
+    kind, person = event[0], event[1]
+
+    if kind == "申込":
+        # 席が空いているときだけ仮押さえして案内する
+        if holder is None and owner is None:
+            return (person, owner, seen), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        number = event[2]
+        # 同じ支払いの知らせが再び届いた場合は何もしない
+        if number in seen:
+            return state, []
+        seen = seen | {number}
+        # 未販売で、他の人が仮押さえしていなければ発券する
+        # (時間切れ後の支払いでも、席が空いていれば発券する)
+        if owner is None and holder in (None, person):
+            return (None, person, seen), [("発券", person)]
+        return (holder, owner, seen), [("返金", person)]
+
+    if kind == "時間切れ":
+        if holder == person:
+            return (None, owner, seen), []
+        return state, []
+
+    raise ValueError(f"不明なイベントです: {event!r}")
+```

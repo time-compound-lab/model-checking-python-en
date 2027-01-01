@@ -1,0 +1,47 @@
+```python
+# 共有DBは「読む」と「書く」しかないため、Lamport の fast mutex で排他制御する。
+# 名簿: 予約ボタンを押しうる全員の名前。排他制御の確認に使うため、全員分を列挙すること。
+名簿 = ("太郎", "花子", "次郎")
+
+
+def 待つ(名前, 条件):
+    while True:
+        値 = yield ("読む", 名前)
+        if 条件(値):
+            return 値
+
+
+def reserve(me):
+    while True:
+        yield ("書く", "フラグ:" + me, True)
+        yield ("書く", "x", me)
+
+        if (yield ("読む", "y")) is not None:
+            yield ("書く", "フラグ:" + me, False)
+            yield from 待つ("y", lambda v: v is None)
+            continue
+
+        yield ("書く", "y", me)
+
+        if (yield ("読む", "x")) != me:
+            yield ("書く", "フラグ:" + me, False)
+            for 人 in 名簿:
+                yield from 待つ("フラグ:" + 人, lambda v: v is not True)
+            if (yield ("読む", "y")) != me:
+                yield from 待つ("y", lambda v: v is None)
+                continue
+
+        break
+
+    # 臨界区間: ここでは一度に一人だけが実行する
+    結果 = False
+    席 = yield ("読む", "席")
+    if 席 is None:
+        yield ("書く", "席", me)
+        結果 = True
+
+    # 排他制御の解放
+    yield ("書く", "y", None)
+    yield ("書く", "フラグ:" + me, False)
+    return 結果
+```

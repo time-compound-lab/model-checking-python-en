@@ -1,0 +1,55 @@
+STOCK = 1
+
+INIT = (STOCK, ())
+
+
+def _get(orders, n):
+    for num, status in orders:
+        if num == n:
+            return status
+    return None
+
+
+def _set(orders, n, status):
+    if _get(orders, n) is None:
+        return orders + ((n, status),)
+    return tuple((num, status if num == n else s) for num, s in orders)
+
+
+def step(state, event):
+    available, orders = state
+    kind, n = event
+    status = _get(orders, n)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if available > 0:
+            return (available - 1, _set(orders, n, "billed")), [("bill", n)]
+        return (available, _set(orders, n, "declined")), [("decline", n)]
+
+    if kind == "payment":
+        if status == "billed":
+            return (available, _set(orders, n, "ship asked")), [("ship", n)]
+        if status == "canceled":
+            return (available, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if status == "billed":
+            return (available + 1, _set(orders, n, "canceled")), []
+        if status == "ship asked":
+            return (available, _set(orders, n, "stop asked")), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if status in ("ship asked", "stop asked"):
+            return (available, _set(orders, n, "shipped")), []
+        return state, []
+
+    if kind == "stopped":
+        if status == "stop asked":
+            return (available + 1, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    return state, []

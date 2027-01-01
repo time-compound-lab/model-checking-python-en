@@ -1,0 +1,46 @@
+```python
+from typing import Hashable
+
+# state = (座の券を持つ人 or None, 未払いの案内の数の組, 時間切れ前の案内がある人の集合)
+INIT = (None, (), frozenset())
+
+
+def _get(pairs, key):
+    for k, v in pairs:
+        if k == key:
+            return v
+    return 0
+
+
+def _set(pairs, key, value):
+    rest = tuple((k, v) for k, v in pairs if k != key)
+    return rest if value == 0 else rest + ((key, value),)
+
+
+def step(state, event):
+    holder, pending, active = state
+    kind, person = event
+
+    if kind == "申込":
+        # 席が売れていれば案内しない。すでに有効な案内があれば重ねない。
+        if holder is not None or person in active:
+            return state, []
+        new_pending = _set(pending, person, _get(pending, person) + 1)
+        return (holder, new_pending, active | {person}), [("案内", person)]
+
+    if kind == "時間切れ":
+        # 案内のページは使えるままにする。再申込できるように有効の印だけ外す。
+        return (holder, pending, active - {person}), []
+
+    if kind == "入金":
+        n = _get(pending, person)
+        if n == 0:
+            # 未払いの案内がない入金は、同じ知らせの重複として無視する。
+            return state, []
+        new_pending = _set(pending, person, n - 1)
+        if holder is None:
+            return (person, new_pending, active), [("発券", person)]
+        return (holder, new_pending, active), [("返金", person)]
+
+    raise ValueError(f"unknown event: {event!r}")
+```

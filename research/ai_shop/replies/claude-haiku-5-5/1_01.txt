@@ -1,0 +1,66 @@
+STOCK_INIT = 1
+
+billed = "billed"
+shipping = "shipping"
+awaiting_stop = "awaiting stop"
+shipped = "shipped"
+canceled = "canceled"
+refunded = "refunded"
+decline = "decline"
+
+reserving = frozenset({billed, shipping, awaiting_stop})
+
+INIT = (STOCK_INIT, ())
+
+
+def _get(orders, n):
+    return dict(orders).get(n)
+
+
+def _set(orders, n, status):
+    d = dict(orders)
+    d[n] = status
+    return tuple(d.items())
+
+
+def _holding(orders):
+    return sum(1 for _, s in orders if s in reserving)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock - _holding(orders) > 0:
+            return (stock, _set(orders, n, billed)), [("bill", n)]
+        return (stock, _set(orders, n, decline)), [("decline", n)]
+
+    if kind == "payment":
+        if cur == billed:
+            return (stock, _set(orders, n, shipping)), [("ship", n)]
+        if cur == canceled:
+            return (stock, _set(orders, n, refunded)), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == billed:
+            return (stock, _set(orders, n, canceled)), []
+        if cur == shipping:
+            return (stock, _set(orders, n, awaiting_stop)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (shipping, awaiting_stop):
+            return (stock - 1, _set(orders, n, shipped)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == awaiting_stop:
+            return (stock, _set(orders, n, refunded)), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {kind}")

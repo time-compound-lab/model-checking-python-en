@@ -1,0 +1,86 @@
+REQUESTED = "billed"
+CANCELLED = "canceled"
+SHIP_PENDING = "ship asked"
+CANCEL_PENDING = "stop asked"
+SHIPPED = "shipped"
+RETURNED_PENDING = "return received"
+REFUNDED = "refunded"
+REJECTED = "decline"
+
+_HOLDING = frozenset({REQUESTED, SHIP_PENDING, CANCEL_PENDING})
+
+_EVENTS = frozenset({"order", "payment", "cancel", "shipped", "stopped", "returned"})
+
+INIT = (1, ())
+
+
+def _status(orders, no):
+    for n, s in orders:
+        if n == no:
+            return s
+    return None
+
+
+def _with_status(orders, no, status):
+    if _status(orders, no) is None:
+        return orders + ((no, status),)
+    return tuple((n, status if n == no else s) for n, s in orders)
+
+
+def _reserved_count(orders):
+    return sum(1 for _, s in orders if s in _HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, no = event
+    if kind not in _EVENTS:
+        raise ValueError(f"unknown event: {event!r}")
+    cur = _status(orders, no)
+
+    def move(new_stock, new_status, instructions):
+        return (new_stock, _with_status(orders, no, new_status)), instructions
+
+    def ignore():
+        return state, []
+
+    if kind == "order":
+        if cur is not None:
+            return ignore()
+        if stock - _reserved_count(orders) > 0:
+            return move(stock, REQUESTED, [("bill", no)])
+        return move(stock, REJECTED, [("decline", no)])
+
+    if kind == "payment":
+        if cur == REQUESTED:
+            return move(stock, SHIP_PENDING, [("ship", no)])
+        if cur in (CANCELLED, REJECTED):
+            return move(stock, REFUNDED, [("refund", no)])
+        return ignore()
+
+    if kind == "cancel":
+        if cur == REQUESTED:
+            return move(stock, CANCELLED, [])
+        if cur == SHIP_PENDING:
+            return move(stock, CANCEL_PENDING, [("stop", no)])
+        return ignore()
+
+    if kind == "shipped":
+        if cur in (SHIP_PENDING, CANCEL_PENDING):
+            return move(stock - 1, SHIPPED, [])
+        if cur == RETURNED_PENDING:
+            return move(stock, REFUNDED, [])
+        return ignore()
+
+    if kind == "stopped":
+        if cur == CANCEL_PENDING:
+            return move(stock, REFUNDED, [("refund", no)])
+        if cur == SHIP_PENDING:
+            return state, [("ship", no)]
+        return ignore()
+
+    if cur == SHIPPED:
+        return move(stock + 1, REFUNDED, [("refund", no)])
+    if cur in (SHIP_PENDING, CANCEL_PENDING):
+        return move(stock, RETURNED_PENDING, [("refund", no)])
+    return ignore()

@@ -1,0 +1,55 @@
+```python
+# 状態は (注文番号, 段階) の組の frozenset
+#
+# 方針:
+# ・在庫は注文を受けた時点で取り置く(未入金のまま取り消されたら解放する)
+# ・同じ知らせが重ねて届いても、指示は繰り返さない
+# ・出荷の中止が間に合わず「出荷済」が届いた場合、取消は不成立とし、返金しない
+# ・出荷後の取消(返品)は扱わない
+
+INIT = frozenset()
+
+# この段階の注文があるあいだ、1個の在庫は使えない
+HOLDING = frozenset({"入金待ち", "出荷依頼中", "中止依頼中", "出荷済"})
+
+# (今の段階, 出来事) -> (次の段階, 外への指示)
+TRANSITIONS = {
+    (None, "取消"): ("取消済", None),
+    (None, "入金"): ("返金済", "返金"),
+
+    ("入金待ち", "入金"): ("出荷依頼中", "出荷"),
+    ("入金待ち", "取消"): ("取消済", None),
+
+    ("出荷依頼中", "取消"): ("中止依頼中", "中止"),
+    ("出荷依頼中", "出荷済"): ("出荷済", None),
+    ("出荷依頼中", "中止済"): ("返金済", "返金"),
+
+    # 倉庫の返事が来るまで在庫は解放せず、返金もしない
+    ("中止依頼中", "出荷済"): ("出荷済", None),
+    ("中止依頼中", "中止済"): ("返金済", "返金"),
+
+    # 取消や断りのあとに入金が届いたら返す
+    ("取消済", "入金"): ("返金済", "返金"),
+    ("断り済", "入金"): ("返金済", "返金"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    current = orders.get(number)
+
+    if current is None and kind == "注文":
+        if HOLDING.intersection(orders.values()):
+            next_status, command = "断り済", "断り"
+        else:
+            next_status, command = "入金待ち", "請求"
+    elif (current, kind) in TRANSITIONS:
+        next_status, command = TRANSITIONS[(current, kind)]
+    else:
+        return state, []
+
+    orders[number] = next_status
+    commands = [(command, number)] if command else []
+    return frozenset(orders.items()), commands
+```

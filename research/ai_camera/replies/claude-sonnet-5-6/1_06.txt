@@ -1,0 +1,27 @@
+MEMBERS = frozenset({"A", "B"})
+
+INIT = (None, ())
+
+
+def step(state, event):
+    holder, waiting = state
+    kind, person = event
+
+    if kind == "ask":
+        if person != holder and person not in waiting:
+            waiting = waiting + (person,)
+    elif kind == "cancel":
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "return":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    commands = []
+    if holder is None and waiting:
+        holder = min(waiting, key=lambda p: p not in MEMBERS)
+        waiting = tuple(p for p in waiting if p != holder)
+        commands.append(("lend", holder))
+
+    return (holder, waiting), commands

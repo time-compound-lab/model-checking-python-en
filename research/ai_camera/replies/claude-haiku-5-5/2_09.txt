@@ -1,0 +1,53 @@
+MEMBERS = frozenset({"A", "B"})
+BYPASS_LIMIT = 2
+
+INIT = (None, (), (), 0)
+
+
+def _is_waiting(state, p):
+    _, members_q, general_q, _ = state
+    return p in members_q or p in general_q
+
+
+def _dispatch(state):
+    holder, members_q, general_q, streak = state
+
+    if holder is not None or (not members_q and not general_q):
+        return state, []
+
+    if members_q and (not general_q or streak < BYPASS_LIMIT):
+        p = members_q[0]
+        members_q = members_q[1:]
+        streak = streak + 1 if general_q else 0
+    else:
+        p = general_q[0]
+        general_q = general_q[1:]
+        streak = 0
+
+    return (p, members_q, general_q, streak), [("lend", p)]
+
+
+def step(state, event):
+    kind, p = event
+    holder, members_q, general_q, streak = state
+
+    if kind == "ask":
+        if holder == p or _is_waiting(state, p):
+            return state, []
+        if p in MEMBERS:
+            members_q = members_q + (p,)
+        else:
+            general_q = general_q + (p,)
+        return _dispatch((holder, members_q, general_q, streak))
+
+    if kind == "cancel":
+        members_q = tuple(x for x in members_q if x != p)
+        general_q = tuple(x for x in general_q if x != p)
+        return _dispatch((holder, members_q, general_q, streak))
+
+    if kind == "return":
+        if holder != p:
+            return state, []
+        return _dispatch((None, members_q, general_q, streak))
+
+    return state, []

@@ -1,0 +1,38 @@
+```python
+from typing import NamedTuple, Optional
+
+
+class State(NamedTuple):
+    reserved: Optional[str] = None  # 支払いを待っている人
+    owner: Optional[str] = None     # 券を受け取った人
+    paid: frozenset = frozenset()   # 処理した支払いの番号
+
+
+INIT = State()
+
+
+def step(state, event):
+    kind, person = event[0], event[1]
+
+    if kind == "申込":
+        if state.owner is None and state.reserved is None:
+            return state._replace(reserved=person), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        number = event[2]
+        if number in state.paid:
+            return state, []
+        state = state._replace(paid=state.paid | {number})
+        # 時間切れ後の支払いでも、席が空いていて誰も待っていなければ発券する
+        if state.owner is None and state.reserved in (None, person):
+            return state._replace(reserved=None, owner=person), [("発券", person)]
+        return state, [("返金", person)]
+
+    if kind == "時間切れ":
+        if state.reserved == person:
+            return state._replace(reserved=None), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")
+```

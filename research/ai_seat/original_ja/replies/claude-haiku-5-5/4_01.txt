@@ -1,0 +1,53 @@
+```python
+from typing import Any, List, Tuple
+
+# state = (holder, waiting, pages)
+#   holder : 券を渡した人。まだ渡していなければ None
+#   waiting: 案内して時間切れを待っている人。いなければ None
+#   pages  : 使っていない支払いのページを持つ人のタプル
+State = Tuple[Any, Any, Tuple[Any, ...]]
+Event = Tuple[str, Any]
+Action = Tuple[str, Any]
+
+INIT: State = (None, None, ())
+
+
+def _without(items: Tuple[Any, ...], x: Any) -> Tuple[Any, ...]:
+    return tuple(i for i in items if i != x)
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Action]]:
+    holder, waiting, pages = state
+    kind, who = event
+
+    if kind == "申込":
+        # 券が渡っておらず、待っている人もおらず、未使用のページも持たない人だけ案内する
+        if holder is None and waiting is None and who not in pages:
+            new_state: State = (holder, who, pages + (who,))
+            return new_state, [("案内", who)]
+        return state, []
+
+    if kind == "時間切れ":
+        # ページは残したまま、待ち状態だけを解除する
+        if waiting == who:
+            return (holder, None, pages), []
+        return state, []
+
+    if kind == "入金":
+        # 未使用のページがない入金は、重複した知らせなので無視する
+        if who not in pages:
+            return state, []
+
+        # 1 回の案内で払えるのは 1 回だけなので、ページを使用済みにする
+        pages = _without(pages, who)
+
+        if holder is None:
+            # 券がまだ渡っていなければ発券する
+            return (who, None, pages), [("発券", who)]
+
+        # 券がもう渡っていれば返金する
+        return (holder, waiting, pages), [("返金", who)]
+
+    # 未知のイベントは何もしない
+    return state, []
+```

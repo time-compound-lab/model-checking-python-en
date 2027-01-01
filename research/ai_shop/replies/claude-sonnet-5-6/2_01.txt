@@ -1,0 +1,54 @@
+INIT = (False, None, ())
+
+
+def step(state, event):
+    shipped, holder, orders = state
+    table = dict(orders)
+    kind, number = event
+    status = table.get(number)
+    actions = []
+
+    available = not shipped and holder is None
+
+    if kind == "order":
+        if status is None:
+            if available:
+                table[number] = "billed"
+                actions.append(("bill", number))
+            else:
+                table[number] = "decline"
+                actions.append(("decline", number))
+
+    elif kind == "payment":
+        if status in (None, "billed", "decline", "cancel"):
+            if status == "billed" and available:
+                holder = number
+                table[number] = "awaiting shipment"
+                actions.append(("ship", number))
+            else:
+                table[number] = "refunded"
+                actions.append(("refund", number))
+
+    elif kind == "cancel":
+        if status in (None, "billed", "decline"):
+            table[number] = "cancel"
+        elif status == "awaiting shipment":
+            table[number] = "awaiting stop"
+            actions.append(("stop", number))
+
+    elif kind == "shipped":
+        if holder == number:
+            shipped = True
+            holder = None
+            table[number] = "shipped"
+
+    elif kind == "stopped":
+        if holder == number:
+            holder = None
+            table[number] = "refunded"
+            actions.append(("refund", number))
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return (shipped, holder, tuple(table.items())), actions

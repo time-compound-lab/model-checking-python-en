@@ -1,0 +1,57 @@
+MEMBERS = frozenset({"A", "B"})
+
+INIT = (None, (), 0)
+
+
+def _pick(queue, passed):
+    if not queue:
+        return None
+
+    generals = [p for p in queue if p not in MEMBERS]
+    members = [p for p in queue if p in MEMBERS]
+
+    if generals and (passed >= 2 or not members):
+        chosen = generals[0]
+        new_passed = 0
+    else:
+        chosen = members[0]
+        new_passed = passed + 1 if generals else 0
+
+    new_queue = tuple(p for p in queue if p != chosen)
+    return chosen, new_queue, new_passed
+
+
+def _dispatch(state):
+    holder, queue, passed = state
+    if holder is not None:
+        return state, []
+
+    picked = _pick(queue, passed)
+    if picked is None:
+        return state, []
+
+    person, new_queue, new_passed = picked
+    return (person, new_queue, new_passed), [("lend", person)]
+
+
+def step(state, event):
+    holder, queue, passed = state
+    kind, person = event
+
+    if kind == "ask":
+        if person == holder or person in queue:
+            return state, []
+        return _dispatch((holder, queue + (person,), passed))
+
+    if kind == "cancel":
+        if person in queue:
+            new_queue = tuple(p for p in queue if p != person)
+            return (holder, new_queue, passed), []
+        return state, []
+
+    if kind == "return":
+        if person == holder:
+            return _dispatch((None, queue, passed))
+        return state, []
+
+    return state, []

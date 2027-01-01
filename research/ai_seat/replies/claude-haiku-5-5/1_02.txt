@@ -1,0 +1,36 @@
+INIT = ("empty",)
+
+
+def step(state, event):
+    kind, person = event
+    tag = state[0]
+
+    if tag == "empty":
+        if kind == "request":
+            return (("on hold", person), [("page", person)])
+        if kind == "payment":
+            return (state, [("refund", person)])
+        return (state, [])
+
+    if tag == "on hold":
+        holder = state[1]
+        if kind == "request":
+            if person == holder:
+                return (state, [("page", holder)])
+            return (state, [])
+        if kind == "payment":
+            if person == holder:
+                return (("ticket", holder), [("ticket", holder)])
+            return (state, [("refund", person)])
+        if kind == "timeout":
+            if person == holder:
+                return (INIT, [])
+            return (state, [])
+        return (state, [])
+
+    if tag == "ticket":
+        if kind == "payment":
+            return (state, [("refund", person)])
+        return (state, [])
+
+    return (state, [])

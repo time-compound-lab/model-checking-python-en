@@ -1,0 +1,5 @@
+```python
+(離島 and 会員 and not (大1 or 大2 or 大3 or 大4 or 大5 or 大6 or 大7 or 大8)) or (not 離島 and (会員 or 初回) and 券 and not (冷1 or 冷2 or 冷3 or 冷4 or 冷5 or 冷6 or 冷7 or 冷8) and not (大1 or 大2 or 大3 or 大4 or 大5 or 大6 or 大7 or 大8)) or ((予約1 or 予約2 or 予約3 or 予約4 or 予約5 or 予約6 or 予約7 or 予約8) and not (冷1 or 冷2 or 冷3 or 冷4 or 冷5 or 冷6 or 冷7 or 冷8) and not (大1 or 大2 or 大3 or 大4 or 大5 or 大6 or 大7 or 大8))
+```
+
+注意: 与えられた変数では「予約の品物だけ」を判定できません。通常の品物が入っていても、それを示す変数がないため、この式は「予約の品物があり、冷蔵・大型の品物がない」注文を予約のみとみなしています。

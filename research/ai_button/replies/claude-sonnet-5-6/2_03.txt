@@ -1,0 +1,13 @@
+def reserve(me):
+
+    yield ("write", "last person", me)
+
+    if (yield ("read", "closed")):
+        return False
+    yield ("write", "closed", True)
+
+    if (yield ("read", "last person")) != me:
+        return False
+
+    yield ("write", "seat", me)
+    return True

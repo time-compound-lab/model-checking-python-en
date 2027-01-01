@@ -1,0 +1,64 @@
+from typing import FrozenSet, List, NamedTuple, Tuple
+
+
+class State(NamedTuple):
+    holder: Tuple
+    pages: FrozenSet
+    waiting: FrozenSet
+    ledger: FrozenSet
+
+
+INIT = State(holder=(), pages=frozenset(), waiting=frozenset(), ledger=frozenset())
+
+
+def _get(ledger, who):
+    for w, paid, issued, refunded in ledger:
+        if w == who:
+            return paid, issued, refunded
+    return 0, 0, 0
+
+
+def _put(ledger, who, rec):
+    paid, issued, refunded = rec
+    return frozenset({r for r in ledger if r[0] != who} | {(who, paid, issued, refunded)})
+
+
+def step(state: State, event: Tuple) -> Tuple[State, List[Tuple]]:
+    kind, who = event
+
+    if kind == "request":
+        if state.holder or state.waiting or who in state.pages:
+            return state, []
+        new_state = state._replace(
+            pages=state.pages | {who},
+            waiting=state.waiting | {who},
+        )
+        return new_state, [("page", who)]
+
+    if kind == "payment":
+        if who not in state.pages:
+            return state, []
+        paid, issued, refunded = _get(state.ledger, who)
+        paid += 1
+        if not state.holder:
+            holder = (who,)
+            issued += 1
+            action = ("ticket", who)
+        else:
+            holder = state.holder
+            refunded += 1
+            action = ("refund", who)
+        new_state = State(
+            holder=holder,
+            pages=state.pages - {who},
+            waiting=state.waiting,
+            ledger=_put(state.ledger, who, (paid, issued, refunded)),
+        )
+        return new_state, [action]
+
+    if kind == "timeout":
+        if who not in state.waiting:
+            return state, []
+        return state._replace(waiting=state.waiting - {who}), []
+
+    raise ValueError(f"unknown event: {kind!r}")

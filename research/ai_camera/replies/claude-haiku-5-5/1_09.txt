@@ -1,0 +1,33 @@
+MEMBERS = frozenset({"A", "B"})
+
+INIT = (None, ())
+
+
+def _dispatch(holder, queue):
+    if holder is None and queue:
+        members = [p for p in queue if p in MEMBERS]
+        nxt = members[0] if members else queue[0]
+        queue = tuple(p for p in queue if p != nxt)
+        return (nxt, queue), [("lend", nxt)]
+    return (holder, queue), []
+
+
+def step(state, event):
+    holder, queue = state
+    kind, person = event
+
+    if kind == "ask":
+        if person == holder or person in queue:
+            return state, []
+        return _dispatch(holder, queue + (person,))
+
+    if kind == "cancel":
+        queue = tuple(p for p in queue if p != person)
+        return (holder, queue), []
+
+    if kind == "return":
+        if person != holder:
+            return state, []
+        return _dispatch(None, queue)
+
+    raise ValueError(f"unknown event: {event!r}")

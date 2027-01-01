@@ -1,0 +1,31 @@
+MODULE main
+VAR
+  holder : {nobody, pA, pB, pC};
+  wa : boolean;
+  wb : boolean;
+  wc : boolean;
+  event : {askA, askB, askC, back};
+DEFINE
+  na := wa | (event = askA & holder != pA);
+  nb := wb | (event = askB & holder != pB);
+  nc := wc | (event = askC & holder != pC);
+  free := holder = nobody | event = back;
+ASSIGN
+  init(holder) := nobody;
+  init(wa) := FALSE;
+  init(wb) := FALSE;
+  init(wc) := FALSE;
+  next(holder) := case
+      !free : holder;
+      na    : pA;
+      nb    : pB;
+      nc    : pC;
+      TRUE  : nobody;
+    esac;
+  next(wa) := na & !free;
+  next(wb) := nb & !(free & !na);
+  next(wc) := nc & !(free & !na & !nb);
+
+CTLSPEC AG (wc -> EF holder = pC)
+LTLSPEC (G F holder != pA & G F holder != pB)
+  -> G (wc -> F holder = pC)

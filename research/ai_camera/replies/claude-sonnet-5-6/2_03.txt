@@ -1,0 +1,37 @@
+MEMBERS = ("A", "B")
+LIMIT = 2
+
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, queue, skipped = state
+    kind, person = event
+
+    if kind == "ask" and person != holder and person not in queue:
+        queue += (person,)
+    elif kind == "cancel" and person in queue:
+        queue = tuple(p for p in queue if p != person)
+        if person not in MEMBERS:
+            skipped = 0
+    elif kind == "return" and person == holder:
+        holder = None
+    else:
+        return state, []
+
+    if holder is not None or not queue:
+        return (holder, queue, skipped), []
+
+    members = [p for p in queue if p in MEMBERS]
+    guests = [p for p in queue if p not in MEMBERS]
+
+    if members and (not guests or skipped < LIMIT):
+        holder = members[0]
+        if guests:
+            skipped += 1
+    else:
+        holder = guests[0]
+        skipped = 0
+
+    queue = tuple(p for p in queue if p != holder)
+    return (holder, queue, skipped), [("lend", holder)]

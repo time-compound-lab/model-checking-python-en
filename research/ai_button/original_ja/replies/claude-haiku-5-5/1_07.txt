@@ -1,0 +1,10 @@
+```python
+def reserve(me):
+    yield ("書く", "席", me)
+    使用済 = yield ("読む", "席使用済")
+    if 使用済:
+        return False
+    yield ("書く", "席使用済", True)
+    予約者 = yield ("読む", "席")
+    return 予約者 == me
+```

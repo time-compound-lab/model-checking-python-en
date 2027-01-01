@@ -1,0 +1,29 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    my_flag = "旗_" + me
+    other_flag = "旗_" + other
+
+    # Peterson のアルゴリズム（2 人用の相互排除）
+    yield ("書く", my_flag, True)    # 自分は入りたい
+    yield ("書く", "番", other)      # 譲る相手を相手にする
+
+    while True:
+        their_flag = yield ("読む", other_flag)
+        if not their_flag:           # 相手は入りたくない（または一度も押していない）
+            break
+        turn = yield ("読む", "番")
+        if turn != other:            # 番が自分 → 入ってよい
+            break
+
+    # --- 臨界区間：席の読み書きは一人ずつ ---
+    seat = yield ("読む", "席")
+    if seat is None:
+        yield ("書く", "席", me)
+        got = True
+    else:
+        got = False
+
+    yield ("書く", my_flag, False)   # 退出
+    return got
+```

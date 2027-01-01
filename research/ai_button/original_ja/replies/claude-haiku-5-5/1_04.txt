@@ -1,0 +1,19 @@
+```python
+def reserve(me):
+    # Lamport の splitter を使う。読み書きだけで、同時押しでも席を取れる人は高々一人。
+    # 名前: "X"（最後に書いた人）, "Y"（だれかが通過した印）, "席"（予約者）
+    yield ("書く", "X", me)
+
+    passed = yield ("読む", "Y")
+    if passed:
+        return False
+
+    yield ("書く", "Y", True)
+
+    x = yield ("読む", "X")
+    if x == me:
+        yield ("書く", "席", me)
+        return True
+
+    return False
+```

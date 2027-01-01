@@ -1,0 +1,86 @@
+```python
+"""通販の注文を受けるしくみ（1 種類・在庫 1 個）
+
+state は書き換えられない値だけで作る:
+    (holder, out, orders)
+      holder : 品物を押さえている注文の番号。押さえていなければ None
+      out    : 品物が倉庫の外（出荷済）にあるなら True
+      orders : ((番号, 状態), ...) のタプル
+"""
+
+# 注文の状態
+REQ = "請求中"        # 支払いのページを見せた。品物を押さえている。未払い
+REJ = "断り"          # 注文を受けられないと伝えた
+CANC = "取消"         # 支払い前に取り消した。品物は押さえていない
+PAID = "出荷依頼中"   # 払われた。出荷を頼んだ。品物を押さえている
+STOP = "中止依頼中"   # 払われたが取り消された。中止を頼んだ。品物を押さえている
+SHIPPED = "出荷済"    # 品物を送り出した
+REFUNDED = "返金済"   # 代金を返した（終わり）
+
+INIT = (None, False, ())
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _put(orders, n, status):
+    if any(k == n for k, _ in orders):
+        return tuple((k, status if k == n else s) for k, s in orders)
+    return orders + ((n, status),)
+
+
+def step(state, event):
+    """state と event から、(新しい状態, 外への指示のリスト) を返す。"""
+    holder, out, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    def move(new_holder, new_out, status, actions):
+        new_state = (new_holder, new_out, _put(orders, n, status))
+        return new_state, list(actions)
+
+    def keep():
+        return state, []
+
+    if kind == "注文":
+        if cur is not None:          # 同じ注文の重複は無視
+            return keep()
+        if holder is None and not out:   # 品物が倉庫にあり、押さえられていない
+            return move(n, out, REQ, [("請求", n)])
+        return move(holder, out, REJ, [("断り", n)])
+
+    if kind == "入金":
+        if cur == REQ:               # 払われた。品物を送る
+            return move(holder, out, PAID, [("出荷", n)])
+        if cur in (CANC, REJ, None):  # 払うべき注文ではない。取り消し済みなら返金
+            return move(holder, out, REFUNDED, [("返金", n)])
+        return keep()                # 重複の入金など。何もしない
+
+    if kind == "取消":
+        if cur == REQ:               # 払う前。品物を手放す
+            return move(None, out, CANC, [])
+        if cur == PAID:              # 出荷を頼んでいる。中止を頼む
+            return move(holder, out, STOP, [("中止", n)])
+        return keep()                # 出荷済などは取り消せない
+
+    if kind == "出荷済":
+        if cur in (PAID, STOP):      # 中止より先に送り出していた場合も、客は品物を受け取る
+            return move(None, True, SHIPPED, [])
+        return keep()
+
+    if kind == "中止済":
+        if cur == STOP:              # 出荷は止まり、品物は棚に戻った。代金を返す
+            return move(None, False, REFUNDED, [("返金", n)])
+        return keep()
+
+    if kind == "返品":
+        if cur == SHIPPED and out:   # 返ってきた品物は棚に戻り、代金を返す
+            return move(None, False, REFUNDED, [("返金", n)])
+        return keep()
+
+    raise ValueError(f"未知の event: {event!r}")
+```

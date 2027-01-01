@@ -1,0 +1,56 @@
+```python
+MEMBERS = frozenset({"A", "B"})  # 会員。それ以外（"C"）は一般の客
+
+# state = (貸出中の人 or None, 待ち行列のタプル, 一般の客が待つ間に会員を先にした回数)
+INIT = (None, (), 0)
+
+
+def _is_regular(p):
+    return p not in MEMBERS
+
+
+def _pick(queue, streak):
+    """待ち行列から次に貸す人と、更新後の回数を決める。queue は空でないこと。"""
+    members = tuple(p for p in queue if not _is_regular(p))
+    regulars = tuple(p for p in queue if _is_regular(p))
+
+    if not regulars:
+        return members[0], 0
+    if not members:
+        return regulars[0], 0
+    if streak >= 2:
+        return regulars[0], 0
+    return members[0], streak + 1
+
+
+def _dispatch(holder, queue, streak):
+    """カメラが空いていて待っている人がいれば、すぐに貸し出す。"""
+    if holder is not None or not queue:
+        return (holder, queue, streak), []
+
+    chosen, streak = _pick(queue, streak)
+    queue = tuple(p for p in queue if p != chosen)
+    return (chosen, queue, streak), [("貸出", chosen)]
+
+
+def step(state, event):
+    holder, queue, streak = state
+    kind, p = event
+
+    if kind == "申込":
+        if p != holder and p not in queue:
+            queue = queue + (p,)
+    elif kind == "取消":
+        queue = tuple(q for q in queue if q != p)
+    elif kind == "返却":
+        if p == holder:
+            holder = None
+    else:
+        raise ValueError(f"不明なイベント: {kind}")
+
+    # 一般の客が一人も待っていなければ、回数は数え直す
+    if not any(_is_regular(q) for q in queue):
+        streak = 0
+
+    return _dispatch(holder, queue, streak)
+```

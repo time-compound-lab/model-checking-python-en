@@ -1,0 +1,18 @@
+import uuid
+
+
+def reserve(me):
+    ticket = (me, uuid.uuid4().hex)
+
+    yield ("write", "last person", ticket)
+
+    if (yield ("read", "gate")):
+        return False
+
+    yield ("write", "gate", True)
+
+    if (yield ("read", "last person")) != ticket:
+        return False
+
+    yield ("write", "seat", me)
+    return True

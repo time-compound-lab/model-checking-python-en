@@ -1,0 +1,73 @@
+```python
+"""通販注文の状態機械。品物は 1 種類、倉庫の在庫は 1 個。"""
+
+REQUESTED = "請求中"      # 支払い待ち。品物を押さえている
+CANCELLED = "取消済"      # 支払い前に取り消し。押さえは解放済み
+REJECTED = "断り済"       # 在庫がなく受けられなかった（終端）
+SHIPPING = "出荷依頼中"   # 払われ、出荷を頼んだ。品物を押さえている
+STOPPING = "中止依頼中"   # 出荷後に取消。中止を頼んだ。品物を押さえている
+SHIPPED = "出荷済"        # 品物を渡した（終端）
+REFUNDED = "返金済"       # 返金した（終端）
+
+HOLDING = frozenset({REQUESTED, SHIPPING, STOPPING})
+
+# state = (倉庫の在庫数, ((注文番号, 状態), ...))
+INIT = (1, ())
+
+
+def _get(orders, n):
+    for oid, st in orders:
+        if oid == n:
+            return st
+    return None
+
+
+def _with(orders, n, st):
+    return tuple((oid, st if oid == n else s) for oid, s in orders)
+
+
+def _held(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock - _held(orders) > 0:
+            return (stock, orders + ((n, REQUESTED),)), [("請求", n)]
+        return (stock, orders + ((n, REJECTED),)), [("断り", n)]
+
+    if cur is None:
+        return state, []
+
+    if kind == "入金":
+        if cur == REQUESTED:
+            return (stock, _with(orders, n, SHIPPING)), [("出荷", n)]
+        if cur in (CANCELLED, REJECTED):
+            return (stock, _with(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if cur == REQUESTED:
+            return (stock, _with(orders, n, CANCELLED)), []
+        if cur == SHIPPING:
+            return (stock, _with(orders, n, STOPPING)), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (SHIPPING, STOPPING):
+            return (stock - 1, _with(orders, n, SHIPPED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur in (SHIPPING, STOPPING):
+            return (stock, _with(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    return state, []
+```

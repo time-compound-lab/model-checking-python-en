@@ -1,0 +1,8 @@
+def reserve(me):
+    yield ("write", "seat", me)
+    used = yield ("read", "seat used")
+    if used:
+        return False
+    yield ("write", "seat used", True)
+    booker = yield ("read", "seat")
+    return booker == me

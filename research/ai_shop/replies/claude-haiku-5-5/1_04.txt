@@ -1,0 +1,55 @@
+STOCK = 1
+
+INIT = (STOCK, frozenset())
+
+
+def _get(orders, n):
+    for num, status in orders:
+        if num == n:
+            return status
+    return None
+
+
+def _set(orders, n, status):
+    return frozenset(p for p in orders if p[0] != n) | {(n, status)}
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock > 0:
+            return (stock - 1, _set(orders, n, "billed")), [("bill", n)]
+        return (stock, _set(orders, n, "decline")), [("decline", n)]
+
+    if kind == "payment":
+        if cur == "billed":
+            return (stock, _set(orders, n, "ship requested")), [("ship", n)]
+        if cur == "canceled":
+            return (stock, _set(orders, n, "done")), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == "billed":
+            return (stock + 1, _set(orders, n, "canceled")), []
+        if cur == "ship requested":
+            return (stock, _set(orders, n, "canceling")), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur == "ship requested":
+            return (stock, _set(orders, n, "shipped")), []
+        if cur == "canceling":
+            return (stock, _set(orders, n, "done")), [("refund", n)]
+        return state, []
+
+    if kind == "stopped":
+        if cur == "canceling":
+            return (stock + 1, _set(orders, n, "done")), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

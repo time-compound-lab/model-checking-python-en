@@ -1,0 +1,56 @@
+```python
+# 注意: 仕様 3 と 4 は、同時には満たせません。
+#   A が借りる → C と B が申し込む → A が返すと B へ → A が申し込む
+#   → B が返すと A へ → B が申し込む → …
+#   会員を常に先にすると、この繰り返しで C は永久に借りられません。
+#
+# このコードは 4 を優先し、3 に例外を設けています。
+#   一般の客が待っている間に会員への貸出が MAX_SKIP 回続いたら、
+#   次は一般の客に貸し出します。
+#   3 を厳密に守る場合は MAX_SKIP = float("inf") にしてください（4 は保証されません）。
+#
+# 4 は、借りた人がいつかは返却することを前提にしています。
+
+MEMBERS = ("A", "B")
+MAX_SKIP = 2
+
+# (借りている人, 待っている人（申込順）, 待っている一般の客が後回しにされた回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, waiting, skipped = state
+    kind, person = event
+
+    if kind == "申込" and person != holder and person not in waiting:
+        waiting += (person,)
+    elif kind == "取消" and person in waiting:
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "返却" and person == holder:
+        holder = None
+    else:
+        # 重複した申込など、当てはまらない出来事は無視する
+        return state, []
+
+    orders = []
+    if holder is None and waiting:
+        members = [p for p in waiting if p in MEMBERS]
+        guests = [p for p in waiting if p not in MEMBERS]
+
+        if members and not (guests and skipped >= MAX_SKIP):
+            holder = members[0]
+            if guests:
+                skipped += 1
+        else:
+            holder = guests[0]
+            skipped = 0
+
+        waiting = tuple(p for p in waiting if p != holder)
+        orders.append(("貸出", holder))
+
+    # 一般の客が待っていなければ、回数は数え直す
+    if all(p in MEMBERS for p in waiting):
+        skipped = 0
+
+    return (holder, waiting, skipped), orders
+```

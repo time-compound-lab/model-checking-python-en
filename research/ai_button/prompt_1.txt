@@ -1,0 +1,17 @@
+Write, as a Python generator, the code that runs when someone presses the "Book" button on a booking site with a single seat.
+
+What to write:
+- A function reserve(me). me is the name of the person who pressed the button (a string)
+
+Touch the shared database only in the following ways.
+- value = yield ("read", name): read the value under that name. None if nothing has been written yet
+- yield ("write", name, value): write the value under that name
+
+Besides "seat", you may add other names if you need them. Values must be strings, numbers, True, False, None, or tuples.
+End with return True if the seat was taken for this person, and return False if not.
+
+Spec:
+1. Only one person can get the seat.
+2. If nobody else is pressing the button, the person who pressed it can get the seat.
+
+Return only the code.

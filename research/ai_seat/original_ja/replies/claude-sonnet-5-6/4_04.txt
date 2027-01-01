@@ -1,0 +1,30 @@
+```python
+# state = (券を持つ人, 時間切れを待っている人, 未使用の支払いページを持つ人のタプル)
+INIT = (None, None, ())
+
+
+def step(state, event):
+    holder, waiting, unpaid = state
+    kind, person = event
+
+    if kind == "申込":
+        if holder is None and waiting is None and person not in unpaid:
+            return (holder, person, unpaid + (person,)), [("案内", person)]
+
+    elif kind == "入金":
+        # 未使用のページがない人の知らせは、同じ知らせの再送なので無視する
+        if person in unpaid:
+            unpaid = tuple(p for p in unpaid if p != person)
+            # 席が空いていれば、時間切れ後の入金でも先に払った人に渡す。
+            # こうすると返金は完売後にしか起きず、返金した人を再び案内することがないので、
+            # 古い知らせの再送と新しい支払いを取り違えない。
+            if holder is None:
+                return (person, None, unpaid), [("発券", person)]
+            return (holder, waiting, unpaid), [("返金", person)]
+
+    elif kind == "時間切れ":
+        if person == waiting:
+            return (holder, None, unpaid), []
+
+    return state, []
+```

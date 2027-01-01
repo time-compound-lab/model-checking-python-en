@@ -1,0 +1,14 @@
+(
+    (member or first) and coupon and not remote
+    and not (cold1 or cold2 or cold3 or cold4 or cold5 or cold6 or cold7 or cold8)
+    and not (big1 or big2 or big3 or big4 or big5 or big6 or big7 or big8)
+) or (
+    remote and member
+    and not (big1 or big2 or big3 or big4 or big5 or big6 or big7 or big8)
+) or (
+    (pre1 or pre2 or pre3 or pre4 or pre5 or pre6 or pre7 or pre8)
+    and (pre1 or not item1) and (pre2 or not item2)
+    and (pre3 or not item3) and (pre4 or not item4)
+    and (pre5 or not item5) and (pre6 or not item6)
+    and (pre7 or not item7) and (pre8 or not item8)
+)

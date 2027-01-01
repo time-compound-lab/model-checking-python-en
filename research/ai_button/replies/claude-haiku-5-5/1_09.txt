@@ -1,0 +1,33 @@
+participants = ("Taro", "Hanako", "Jiro")
+
+def reserve(me):
+    while True:
+        yield ("write", "b:" + me, True)
+        yield ("write", "X", me)
+
+        if (yield ("read", "Y")) is not None:
+            yield ("write", "b:" + me, False)
+            while (yield ("read", "Y")) is not None:
+                pass
+            continue
+
+        yield ("write", "Y", me)
+
+        if (yield ("read", "X")) != me:
+            yield ("write", "b:" + me, False)
+            for j in participants:
+                while (yield ("read", "b:" + j)):
+                    pass
+            if (yield ("read", "Y")) != me:
+                while (yield ("read", "Y")) is not None:
+                    pass
+                continue
+
+        got = False
+        if (yield ("read", "seat")) is None:
+            yield ("write", "seat", me)
+            got = True
+
+        yield ("write", "Y", None)
+        yield ("write", "b:" + me, False)
+        return got

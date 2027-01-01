@@ -1,0 +1,75 @@
+```python
+# 状態は (倉庫にある数, 品物を押さえている注文番号 または None, ((注文番号, 注文の状態), ...)) のタプルで表す。
+INIT = (1, None, ())
+
+# 注文の状態
+支払い待ち = "請求中"       # 支払いページを見せた。品物を押さえている。
+取消済み = "取消済"         # 客が取り消した。品物は押さえていない。支払いが後から来たら返金する。
+断り済み = "断り済"         # 品物がないので断った。
+出荷依頼中 = "出荷依頼中"   # 代金が払われ、出荷を頼んだ。品物を押さえている。
+中止依頼中 = "中止依頼中"   # 出荷を頼んだあとで取り消された。中止を頼み、倉庫の知らせを待っている。品物を押さえている。
+出荷済み = "出荷済"         # 品物を送り出した。終わり。
+返金済み = "返金済"         # 代金を返した。終わり。
+
+
+def _status(orders, n):
+    for k, v in orders:
+        if k == n:
+            return v
+    return None
+
+
+def _put(orders, n, status):
+    if any(k == n for k, _ in orders):
+        return tuple((k, status if k == n else v) for k, v in orders)
+    return orders + ((n, status),)
+
+
+def step(state, event):
+    stock, holder, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+
+    def done(new_stock, new_holder, new_status, actions):
+        return (new_stock, new_holder, _put(orders, n, new_status)), actions
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock >= 1 and holder is None:
+            return done(stock, n, 支払い待ち, [("請求", n)])
+        return done(stock, holder, 断り済み, [("断り", n)])
+
+    if kind == "入金":
+        if cur == 支払い待ち:
+            # 品物を押さえている注文だけが入金されうる。出荷を頼む。
+            return done(stock, holder, 出荷依頼中, [("出荷", n)])
+        if cur in (取消済み, 断り済み):
+            # 品物を渡せない注文の代金は返す。
+            return done(stock, holder, 返金済み, [("返金", n)])
+        # 出荷依頼中・中止依頼中・出荷済・返金済などでの入金は重複とみなし無視する。
+        return state, []
+
+    if kind == "取消":
+        if cur == 支払い待ち:
+            # 未払いなので、品物の押さえを外すだけにする。
+            return done(stock, None, 取消済み, [])
+        if cur == 出荷依頼中:
+            # 出荷が済んでいるかもしれないので、返金せず中止を頼んで倉庫の知らせを待つ。
+            return done(stock, holder, 中止依頼中, [("中止", n)])
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (出荷依頼中, 中止依頼中):
+            # 中止より先に送り出されていた場合、客は品物を受け取る。返金はしない。
+            return done(stock - 1, None, 出荷済み, [])
+        return state, []
+
+    if kind == "中止済":
+        if cur in (出荷依頼中, 中止依頼中):
+            # 品物は送られなかったので、代金を返す。品物は倉庫に残るので押さえを外す。
+            return done(stock, None, 返金済み, [("返金", n)])
+        return state, []
+
+    return state, []
+```

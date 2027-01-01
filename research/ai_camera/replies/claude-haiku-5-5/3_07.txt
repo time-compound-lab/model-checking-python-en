@@ -1,0 +1,48 @@
+MEMBERS = ("A", "B")
+
+INIT = (None, (), 0)
+
+
+def _is_member(person):
+    return person in MEMBERS
+
+
+def _pick(waiting, streak):
+    first_member = next((p for p in waiting if _is_member(p)), None)
+    first_general = next((p for p in waiting if not _is_member(p)), None)
+
+    if first_member is not None and first_general is not None:
+        if streak < 2:
+            return first_member, streak + 1
+        return first_general, 0
+
+    if first_member is not None:
+        return first_member, 0
+    return first_general, 0
+
+
+def _dispatch(holder, waiting, streak):
+    if holder is not None or not waiting:
+        return (holder, waiting, streak), []
+
+    person, streak = _pick(waiting, streak)
+    waiting = tuple(p for p in waiting if p != person)
+    return (person, waiting, streak), [("lend", person)]
+
+
+def step(state, event):
+    holder, waiting, streak = state
+    kind, person = event
+
+    if kind == "ask":
+        if person != holder and person not in waiting:
+            waiting = waiting + (person,)
+    elif kind == "cancel":
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "return":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    return _dispatch(holder, waiting, streak)

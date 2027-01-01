@@ -1,0 +1,44 @@
+```python
+from typing import NamedTuple, Optional
+
+
+class State(NamedTuple):
+    holder: Optional[str]   # 支払い待ちで席を押さえている人
+    owner: Optional[str]    # 券を渡した人
+    guided: frozenset       # 案内したことがある人
+    paid: frozenset         # 入金を処理したことがある人
+
+
+INIT = State(holder=None, owner=None, guided=frozenset(), paid=frozenset())
+
+
+def step(state, event):
+    kind, person = event
+
+    if kind == "申込":
+        # 入金の知らせには支払いを区別する番号がないため、案内は一人につき一度だけにする。
+        # 二度案内すると、二回目の支払いと、知らせの再送を区別できない。
+        # 案内済みの人は以前のページで払えるので、ここでは席を押さえない
+        # (新しい時間切れが届かず、席が押さえられたままになるため)。
+        if state.owner is None and state.holder is None and person not in state.guided:
+            new_state = state._replace(holder=person, guided=state.guided | {person})
+            return new_state, [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        # 一人が払えるのは一回だけなので、二度目以降の知らせは再送。
+        if person in state.paid:
+            return state, []
+        new_state = state._replace(paid=state.paid | {person})
+        # 時間切れ後の支払いでも、席が空いていれば券を渡す。
+        if state.owner is None and state.holder in (None, person):
+            return new_state._replace(holder=None, owner=person), [("発券", person)]
+        return new_state, [("返金", person)]
+
+    if kind == "時間切れ":
+        if state.holder == person:
+            return state._replace(holder=None), []
+        return state, []
+
+    raise ValueError(f"不明な出来事です: {kind!r}")
+```

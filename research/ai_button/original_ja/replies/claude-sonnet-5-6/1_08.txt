@@ -1,0 +1,24 @@
+```python
+from uuid import uuid4
+
+
+def reserve(me):
+    # 同じ名前の人や、同じ人の連打も区別できるようにする
+    ticket = uuid4().hex
+
+    # 自分が来たことを記録する（後から来た人に上書きされる）
+    yield ("書く", "最後に来た人", ticket)
+
+    # すでに先に進んだ人がいれば、あきらめる
+    if (yield ("読む", "締切")):
+        return False
+    yield ("書く", "締切", True)
+
+    # 途中でほかの人が来ていたら、あきらめる
+    if (yield ("読む", "最後に来た人")) != ticket:
+        return False
+
+    # ここまで来られるのは一人だけ
+    yield ("書く", "席", me)
+    return True
+```

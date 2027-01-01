@@ -1,0 +1,94 @@
+```python
+"""通販の注文を受けるしくみの中心(品物は 1 種類、倉庫の在庫は 1 個)。
+
+state は (棚, 注文の一覧) の組。
+
+棚:
+    FREE          品物は倉庫にあり、どの注文にも押さえられていない
+    ("押さえ", n)  品物は注文 n のために押さえてある
+    GONE          品物は送り出されて、倉庫に無い
+
+注文の一覧:
+    ((番号, 状況), ...)
+"""
+
+FREE = ("空き",)
+GONE = ("外",)
+
+# 注文の状況
+UNPAID = "未払"          # 支払いのページを見せた。品物を押さえている
+REFUSED = "断り済"       # 注文を断った
+DROPPED = "未払取消"     # 払う前に取り消した
+SHIPPING = "出荷待ち"    # 倉庫に出荷を頼んだ
+STOPPING = "中止待ち"    # 倉庫に中止を頼んだ
+SHIPPED = "出荷済"       # 客に品物を送った
+REFUNDED = "返金済"      # 代金を返した
+
+INIT = (FREE, ())
+
+
+def step(state, event):
+    """(新しい状態, 外への指示のリスト) を返す。"""
+    shelf, orders = state
+    kind, number = event
+    table = dict(orders)
+    status = table.get(number)
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if shelf == FREE:
+                # ページを見せる時点で押さえる。払った客に必ず品物を送るため。
+                shelf = ("押さえ", number)
+                status = UNPAID
+                commands.append(("請求", number))
+            else:
+                status = REFUSED
+                commands.append(("断り", number))
+
+    elif kind == "入金":
+        if status == UNPAID:
+            status = SHIPPING
+            commands.append(("出荷", number))
+        elif status in (DROPPED, REFUSED, None):
+            # 品物を押さえていない注文への入金は、返す。
+            status = REFUNDED
+            commands.append(("返金", number))
+        # それ以外は、同じ知らせの再送なので何もしない。
+
+    elif kind == "取消":
+        if status == UNPAID:
+            status = DROPPED
+            shelf = FREE
+        elif status == SHIPPING:
+            # もう送り出されているかもしれないので、倉庫の返事を待ってから返金する。
+            status = STOPPING
+            commands.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていた場合は REFUNDED なので、棚は動かさない。
+        if status in (SHIPPING, STOPPING):
+            status = SHIPPED
+            shelf = GONE
+
+    elif kind == "中止済":
+        if status in (SHIPPING, STOPPING):
+            status = REFUNDED
+            shelf = FREE
+            commands.append(("返金", number))
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある。
+        if status in (SHIPPED, SHIPPING, STOPPING):
+            status = REFUNDED
+            shelf = FREE
+            commands.append(("返金", number))
+
+    else:
+        raise ValueError(f"知らない出来事です: {kind!r}")
+
+    if status is not None:
+        table[number] = status
+
+    return (shelf, tuple(table.items())), commands
+```

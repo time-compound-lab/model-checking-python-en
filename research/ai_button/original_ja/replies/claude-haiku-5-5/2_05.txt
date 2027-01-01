@@ -1,0 +1,31 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    my_flag = "flag_" + me
+    other_flag = "flag_" + other
+
+    # 入室：自分の意思を示し、譲る相手を「相手」に設定する（Peterson のアルゴリズム）
+    yield ("書く", my_flag, True)
+    yield ("書く", "turn", other)
+
+    # 待機：相手が入りたがっていて、かつ順番が相手にあるあいだは待つ
+    while True:
+        other_wants = yield ("読む", other_flag)
+        if not other_wants:
+            break
+        turn = yield ("読む", "turn")
+        if turn != other:
+            break
+
+    # クリティカルセクション：席の確認と確保
+    seat = yield ("読む", "席")
+    got_seat = False
+    if seat is None:
+        yield ("書く", "席", me)
+        got_seat = True
+
+    # 退室
+    yield ("書く", my_flag, False)
+
+    return got_seat
+```

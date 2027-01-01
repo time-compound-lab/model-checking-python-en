@@ -1,0 +1,57 @@
+```python
+STOCK = 1
+
+INIT = (STOCK, ())
+
+
+def _get(orders, n):
+    for num, status in orders:
+        if num == n:
+            return status
+    return None
+
+
+def _set(orders, n, status):
+    if _get(orders, n) is None:
+        return orders + ((n, status),)
+    return tuple((num, status if num == n else s) for num, s in orders)
+
+
+def step(state, event):
+    available, orders = state
+    kind, n = event
+    status = _get(orders, n)
+
+    if kind == "注文":
+        if status is not None:
+            return state, []
+        if available > 0:
+            return (available - 1, _set(orders, n, "請求中")), [("請求", n)]
+        return (available, _set(orders, n, "断り済")), [("断り", n)]
+
+    if kind == "入金":
+        if status == "請求中":
+            return (available, _set(orders, n, "出荷依頼中")), [("出荷", n)]
+        if status == "取消済":
+            return (available, _set(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if status == "請求中":
+            return (available + 1, _set(orders, n, "取消済")), []
+        if status == "出荷依頼中":
+            return (available, _set(orders, n, "中止依頼中")), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if status in ("出荷依頼中", "中止依頼中"):
+            return (available, _set(orders, n, "出荷済")), []
+        return state, []
+
+    if kind == "中止済":
+        if status == "中止依頼中":
+            return (available + 1, _set(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    return state, []
+```

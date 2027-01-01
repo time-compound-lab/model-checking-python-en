@@ -1,0 +1,55 @@
+```python
+MEMBERS = frozenset({"A", "B"})
+MAX_MEMBER_PASSES = 2
+
+# state = (貸出中の人 or None, 待ち行列のタプル, 一般客が待っている間に会員へ貸した連続回数)
+INIT = (None, (), 0)
+
+
+def _dispatch(state):
+    holder, queue, streak = state
+    if holder is not None or not queue:
+        return state, []
+
+    members = [p for p in queue if p in MEMBERS]
+    generals = [p for p in queue if p not in MEMBERS]
+
+    if members and generals:
+        if streak < MAX_MEMBER_PASSES:
+            chosen = members[0]
+            streak += 1
+        else:
+            chosen = generals[0]
+            streak = 0
+    elif members:
+        chosen = members[0]
+        streak = 0
+    else:
+        chosen = generals[0]
+        streak = 0
+
+    new_queue = tuple(p for p in queue if p != chosen)
+    return (chosen, new_queue, streak), [("貸出", chosen)]
+
+
+def step(state, event):
+    kind, person = event
+    holder, queue, streak = state
+
+    if kind == "申込":
+        if person == holder or person in queue:
+            return state, []
+        return _dispatch((holder, queue + (person,), streak))
+
+    if kind == "取消":
+        if person in queue:
+            state = (holder, tuple(p for p in queue if p != person), streak)
+        return state, []
+
+    if kind == "返却":
+        if person == holder:
+            return _dispatch((None, queue, streak))
+        return state, []
+
+    raise ValueError(f"不明なイベント: {kind}")
+```

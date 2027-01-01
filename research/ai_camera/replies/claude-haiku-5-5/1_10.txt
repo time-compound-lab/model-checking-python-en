@@ -1,0 +1,39 @@
+MEMBERS = frozenset({"A", "B"})
+
+INIT = (None, (), ())
+
+
+def _dispatch(holder, members, general):
+    if holder is None:
+        if members:
+            p = members[0]
+            return (p, members[1:], general), [("lend", p)]
+        if general:
+            p = general[0]
+            return (p, members, general[1:]), [("lend", p)]
+    return (holder, members, general), []
+
+
+def step(state, event):
+    holder, members, general = state
+    kind, person = event
+
+    if kind == "ask":
+        if person != holder and person not in members and person not in general:
+            if person in MEMBERS:
+                members = members + (person,)
+            else:
+                general = general + (person,)
+
+    elif kind == "cancel":
+        members = tuple(p for p in members if p != person)
+        general = tuple(p for p in general if p != person)
+
+    elif kind == "return":
+        if person == holder:
+            holder = None
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    return _dispatch(holder, members, general)

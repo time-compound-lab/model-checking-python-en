@@ -1,0 +1,45 @@
+INIT = frozenset()
+
+_item_in_use = frozenset({"billed", "awaiting shipment", "awaiting stop", "shipped"})
+
+_transition = {
+    ("payment", "billed"): ("awaiting shipment", "ship"),
+    ("payment", "canceled unpaid"): ("refunded", "refund"),
+    ("payment", "decline"): ("refunded", "refund"),
+    ("payment", None): ("refunded", "refund"),
+
+    ("cancel", "billed"): ("canceled unpaid", None),
+    ("cancel", "awaiting shipment"): ("awaiting stop", "stop"),
+
+    ("shipped", "awaiting shipment"): ("shipped", None),
+    ("shipped", "awaiting stop"): ("shipped", None),
+
+    ("stopped", "awaiting stop"): ("refunded", "refund"),
+    ("stopped", "awaiting shipment"): ("refunded", "refund"),
+
+    ("returned", "shipped"): ("refunded", "refund"),
+    ("returned", "awaiting shipment"): ("refunded", "refund"),
+    ("returned", "awaiting stop"): ("refunded", "refund"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    all_orders = dict(state)
+    status = all_orders.get(number)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if any(s in _item_in_use for s in all_orders.values()):
+            next_one, orders_out = "decline", "decline"
+        else:
+            next_one, orders_out = "billed", "bill"
+    elif (kind, status) in _transition:
+        next_one, orders_out = _transition[(kind, status)]
+    else:
+        return state, []
+
+    all_orders[number] = next_one
+    all_out = [] if orders_out is None else [(orders_out, number)]
+    return frozenset(all_orders.items()), all_out

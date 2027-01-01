@@ -1,0 +1,15 @@
+Turn an online store's shipping rule into a single Python expression. The expression must be True exactly when shipping is free.
+
+You may use only these variables (each is True or False), and, or, not, and parentheses.
+- member: the customer is a member
+- first: this is the customer's first order
+- coupon: the customer has a free-shipping coupon
+- remote: the order ships to a remote area
+- item1, item2, ..., item8: item 1 to 8 is in this order
+- cold1, cold2, ..., cold8: item 1 to 8 is in this order and is a refrigerated item
+- big1, big2, ..., big8: item 1 to 8 is in this order and is an oversized item
+
+The rule:
+Members and first-time customers who have a coupon get free shipping. This does not apply to orders to remote areas, or to orders with a refrigerated or oversized item. Even for remote areas, shipping is free for members if there is no oversized item. When a member orders two or more items, shipping is free even if there is a refrigerated item.
+
+Where the rule could be read in more than one way, choose the reading you find most natural. Return only the expression, with no explanation.

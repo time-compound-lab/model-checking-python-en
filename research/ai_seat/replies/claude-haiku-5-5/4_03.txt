@@ -1,0 +1,40 @@
+from typing import FrozenSet, List, Optional, Tuple
+
+
+State = Tuple[Optional[str], Optional[str], FrozenSet[str]]
+Event = Tuple[str, str]
+Action = Tuple[str, str]
+
+INIT: State = (None, None, frozenset())
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Action]]:
+    holder, timer, pages = state
+    kind, person = event
+    out: List[Action] = []
+
+    if kind == "request":
+        if holder is None and timer is None and person not in pages:
+            timer = person
+            pages = pages | {person}
+            out.append(("page", person))
+
+    elif kind == "timeout":
+        if timer == person:
+            timer = None
+
+    elif kind == "payment":
+        if person in pages:
+            pages = pages - {person}
+            if timer == person:
+                timer = None
+            if holder is None:
+                holder = person
+                out.append(("ticket", person))
+            else:
+                out.append(("refund", person))
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    return (holder, timer, pages), out

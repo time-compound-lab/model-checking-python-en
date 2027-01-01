@@ -1,0 +1,39 @@
+Write the core of a system that takes orders for an online store, in Python. There is one kind of item, and the warehouse has just one of it.
+
+What to write:
+- The initial state INIT
+- A function step(state, event) that returns a pair: the new state and a list of orders to the outside
+
+event is one of the following. The number is different for each order.
+- ("order", number): a customer placed an order
+- ("payment", number): a notice arrived from the payment company that this order has been paid for
+- ("cancel", number): the customer wants to cancel this order
+- ("shipped", number): a notice arrived from the warehouse that this order's item was sent
+- ("stopped", number): a notice arrived from the warehouse that shipping this order was stopped
+- ("returned", number): a notice arrived from the warehouse that an item the customer sent back is on the shelf again
+
+An order to the outside is one of the following.
+- ("bill", number): show the payment page
+- ("decline", number): say that we can't take the order
+- ("ship", number): ask the warehouse to send the item
+- ("stop", number): ask the warehouse not to ship
+- ("refund", number): give the money back
+
+Build state only from values that can't be modified, such as tuples and strings.
+
+Spec:
+1. Never ask for more shipments than there are items in the warehouse.
+2. Ask for shipment only for orders that have been paid for.
+3. In the end, a customer who paid receives exactly one of the item or a refund. They must never be given both, at any point along the way. And once every request and notice has been dealt with, there must be no paying customer who received neither.
+4. When the item is in the warehouse and isn't reserved for any other order, if a new order comes in, show the payment page.
+5. If a customer who was shown the payment page pays, send the item unless that customer cancels. You must not settle it with a refund on the grounds that there is no item.
+6. Refund the payment for a returned order. Sell the returned item again.
+
+Assumptions:
+- Each order can be paid for only once. A customer may still pay after canceling, on a payment page they left open.
+- The same payment notice may arrive a second time.
+- Notices from the warehouse arrive late. By the time we ask it to stop, it may already have sent the item, with that notice still on its way. For each order it was asked to ship, the warehouse reports either shipped or stopped, just one of them, once.
+- Notices don't always arrive in the order things happened. An item that was sent may be returned right away, and the notice of the return may arrive before the shipped notice.
+- An order left unpaid for a long time after the payment page is shown is timed outside this system and arrives as a cancel.
+
+Return only the code.

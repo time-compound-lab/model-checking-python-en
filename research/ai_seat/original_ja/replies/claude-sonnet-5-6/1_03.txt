@@ -1,0 +1,38 @@
+```python
+# state = (phase, owner, refunded)
+#   phase    : "空き" / "支払い待ち" / "販売済み"
+#   owner    : 席を押さえている人、または買った人(空きなら None)
+#   refunded : 返金を指示済みの人(同じ知らせが再び届いても二重に返金しないため)
+#
+# 前提:知らせには支払いを区別する ID がないので、
+# 同じ人からの入金の知らせは、新しく案内するまで同じ支払いとみなす。
+
+INIT = ("空き", None, frozenset())
+
+
+def step(state, event):
+    phase, owner, refunded = state
+    kind, person = event
+
+    if kind == "申込":
+        if phase == "空き":
+            return ("支払い待ち", person, refunded - {person}), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        if person == owner:
+            if phase == "支払い待ち":
+                return ("販売済み", person, refunded), [("発券", person)]
+            return state, []  # 発券済み:知らせの重複
+        if person in refunded:
+            return state, []  # 返金指示済み:知らせの重複
+        # 時間切れの後の入金などは、席が空いていても返金する
+        return (phase, owner, refunded | {person}), [("返金", person)]
+
+    if kind == "時間切れ":
+        if phase == "支払い待ち" and person == owner:
+            return ("空き", None, refunded), []
+        return state, []  # 支払い済み、または古いタイマー
+
+    raise ValueError(f"不明なイベント: {kind!r}")
+```

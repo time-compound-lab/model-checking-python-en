@@ -1,0 +1,63 @@
+```python
+INIT = (False, ())
+
+HOLDING = ("請求中", "出荷依頼中", "中止依頼中")
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _put(orders, n, s):
+    return tuple((k, v) for k, v in orders if k != n) + ((n, s),)
+
+
+def _available(sold, orders):
+    return not sold and all(s not in HOLDING for _, s in orders)
+
+
+def step(state, event):
+    sold, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    def done(new_sold=sold, new_status=None, actions=()):
+        new_orders = orders if new_status is None else _put(orders, n, new_status)
+        return (new_sold, new_orders), list(actions)
+
+    if kind == "注文":
+        if cur is not None:
+            return done()
+        if _available(sold, orders):
+            return done(new_status="請求中", actions=[("請求", n)])
+        return done(new_status="断り", actions=[("断り", n)])
+
+    if kind == "入金":
+        if cur == "請求中":
+            return done(new_status="出荷依頼中", actions=[("出荷", n)])
+        if cur in (None, "断り", "取消済"):
+            return done(new_status="返金中", actions=[("返金", n)])
+        return done()
+
+    if kind == "取消":
+        if cur == "請求中":
+            return done(new_status="取消済")
+        if cur == "出荷依頼中":
+            return done(new_status="中止依頼中", actions=[("中止", n)])
+        return done()
+
+    if kind == "出荷済":
+        if cur in ("出荷依頼中", "中止依頼中"):
+            return done(new_sold=True, new_status="出荷済")
+        return done()
+
+    if kind == "中止済":
+        if cur == "中止依頼中":
+            return done(new_status="返金中", actions=[("返金", n)])
+        return done()
+
+    return done()
+```

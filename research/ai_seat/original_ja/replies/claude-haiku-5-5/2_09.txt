@@ -1,0 +1,47 @@
+```python
+from typing import Optional, Tuple, FrozenSet, List
+
+# state = (保持者, 状態, 未払いの案内の集合)
+#   保持者: None または人（席を待っている人、または券を持つ人）
+#   状態:   None / "待ち"（支払い待ち）/ "発券済み"
+#   未払いの案内の集合: 案内を出したが、まだ入金で消化していない人の集合
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    holder, status, invoices = state
+    kind, person = event
+
+    if kind == "申込":
+        if holder is None:
+            # 席が空いていれば、この人を支払い待ちにして案内する
+            return (person, "待ち", invoices | {person}), [("案内", person)]
+        if holder == person and status == "待ち":
+            # 同じ人の重複した申し込みは、支払いページを案内し直すだけ
+            return state, [("案内", person)]
+        # 席が他の人に渡っている、または既に券を持っている
+        return state, []
+
+    if kind == "時間切れ":
+        if holder == person and status == "待ち":
+            # 席を解放する。案内した支払いページは使えるので invoices はそのまま
+            return (None, None, invoices), []
+        return state, []
+
+    if kind == "入金":
+        if person not in invoices:
+            # 未払いの案内がない入金は、同じ知らせの重複とみなして無視する
+            return state, []
+
+        # この入金は、その人の案内 1 件の支払いとして消化する
+        invoices = invoices - {person}
+
+        if holder is None or holder == person:
+            # 席が空いている（または本人が待っている）なら券を渡す
+            return (person, "発券済み", invoices), [("発券", person)]
+
+        # 席は他の人のものなので、代金を返す
+        return (holder, status, invoices), [("返金", person)]
+
+    raise ValueError(f"未知のイベント: {kind}")
+```

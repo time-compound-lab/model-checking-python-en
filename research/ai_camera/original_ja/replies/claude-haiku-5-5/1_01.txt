@@ -1,0 +1,38 @@
+```python
+MEMBERS = frozenset({"A", "B"})
+
+# state = (貸し出し中の人 または None, 待っている人のタプル（申込順）)
+INIT = (None, ())
+
+
+def _dispatch(holder, waiting):
+    """カメラが空いていて待っている人がいれば、会員を優先して貸し出す。"""
+    if holder is not None or not waiting:
+        return holder, waiting, []
+
+    chosen = next((p for p in waiting if p in MEMBERS), waiting[0])
+    rest = tuple(p for p in waiting if p != chosen)
+    return chosen, rest, [("貸出", chosen)]
+
+
+def step(state, event):
+    holder, waiting = state
+    kind, person = event
+
+    if kind == "申込":
+        # 貸出中の人・すでに待っている人の重複申込は無視する
+        if person != holder and person not in waiting:
+            waiting = waiting + (person,)
+
+    elif kind == "取消":
+        # 借りる前の申込だけを取り消す
+        waiting = tuple(p for p in waiting if p != person)
+
+    elif kind == "返却":
+        # 借りている本人の返却だけを受け付ける
+        if person == holder:
+            holder = None
+
+    holder, waiting, actions = _dispatch(holder, waiting)
+    return (holder, waiting), actions
+```

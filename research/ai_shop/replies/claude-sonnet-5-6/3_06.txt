@@ -1,0 +1,57 @@
+INIT = (True, ())
+
+HOLDING = ("shipping", "stopping")
+
+
+def step(state, event):
+    in_stock, entries = state
+    kind, number = event
+    orders = dict(entries)
+    status = orders.get(number)
+    free = in_stock and not any(s in HOLDING for s in orders.values())
+    commands = []
+
+    if kind == "order":
+        if status is None:
+            if free:
+                orders[number] = "unpaid"
+                commands.append(("bill", number))
+            else:
+                orders[number] = "decline"
+                commands.append(("decline", number))
+
+    elif kind == "payment":
+        if status == "unpaid" and free:
+            orders[number] = "shipping"
+            commands.append(("ship", number))
+        elif status in (None, "unpaid", "cancel", "decline"):
+            orders[number] = "refund"
+            commands.append(("refund", number))
+
+    elif kind == "cancel":
+        if status == "unpaid":
+            orders[number] = "cancel"
+        elif status == "shipping":
+            orders[number] = "stopping"
+            commands.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in HOLDING:
+            orders[number] = "send out"
+            in_stock = False
+
+    elif kind == "stopped":
+        if status in HOLDING:
+            orders[number] = "refund"
+            commands.append(("refund", number))
+
+    elif kind == "returned":
+        if status == "send out" or status in HOLDING:
+            orders[number] = "refund"
+            in_stock = True
+            commands.append(("refund", number))
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return (in_stock, tuple(orders.items())), commands

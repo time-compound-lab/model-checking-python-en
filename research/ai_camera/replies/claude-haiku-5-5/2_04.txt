@@ -1,0 +1,48 @@
+MEMBERS = frozenset({"A", "B"})
+
+INIT = (None, (), ())
+
+
+def _pick(queue, served):
+    candidates = tuple(p for p in queue if p not in served)
+    if not candidates:
+        served = ()
+        candidates = queue
+    members = [p for p in candidates if p in MEMBERS]
+    generals = [p for p in candidates if p not in MEMBERS]
+    return (members or generals)[0], served
+
+
+def step(state, event):
+    holder, queue, served = state
+    kind, person = event
+    out = []
+
+    if kind == "ask":
+        if person == holder or person in queue:
+            return state, out
+        queue = queue + (person,)
+
+    elif kind == "cancel":
+        if person not in queue:
+            return state, out
+        queue = tuple(p for p in queue if p != person)
+
+    elif kind == "return":
+        if person != holder:
+            return state, out
+        holder = None
+        if not queue:
+            served = ()
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    if holder is None and queue:
+        nxt, base = _pick(queue, served)
+        holder = nxt
+        queue = tuple(p for p in queue if p != nxt)
+        served = base + (nxt,)
+        out.append(("lend", nxt))
+
+    return (holder, queue, served), out

@@ -1,0 +1,97 @@
+```python
+"""通販注文の状態機械。品物は 1 種類で、倉庫には初め 1 個。
+
+state = (棚にある個数, 注文の組)。注文の組は (番号, 状態) のタプル。
+step(state, event) は (新しい state, 外への指示のリスト) を返す。
+"""
+
+# 注文の状態
+BILLED = "請求中"           # 支払いページを見せた。品物を 1 個押さえている
+CANCELLED = "取消済"         # 支払い前に客が取り消した。押さえは解放済み
+SHIPPING = "出荷依頼"        # 代金が払われ、出荷を頼んだ。倉庫の知らせ待ち
+CANCELLING = "中止依頼"      # 出荷を頼んだあとに客が取り消し、中止を頼んだ。倉庫の知らせ待ち
+SHIPPED = "出荷済"           # 品物を送り出した。客の手元にある
+RETURNED_EARLY = "返品先着"  # 返品の知らせが出荷済より先に届いた。返金済み。出荷済の知らせ待ち
+RETURNED = "返品済"          # 返品された。返金済み。品物は棚に戻った
+REFUNDED = "返金済"          # 返金を頼んだ（終了）
+REJECTED = "断り済"          # 注文を断った（終了）
+
+# 品物を 1 個押さえている状態
+HOLDING = frozenset({BILLED, SHIPPING, CANCELLING, RETURNED_EARLY})
+
+INIT = (1, ())
+
+
+def _status(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _with(orders, n, st):
+    if _status(orders, n) is None:
+        return orders + ((n, st),)
+    return tuple((num, st if num == n else old) for num, old in orders)
+
+
+def _reserved(orders):
+    return sum(1 for _, st in orders if st in HOLDING)
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+    free = shelf - _reserved(orders)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if free > 0:
+            return (shelf, _with(orders, n, BILLED)), [("請求", n)]
+        return (shelf, _with(orders, n, REJECTED)), [("断り", n)]
+
+    if kind == "入金":
+        if cur is None:
+            # 記録のない注文の代金。品物は渡せないので返金する
+            return (shelf, _with(orders, n, REFUNDED)), [("返金", n)]
+        if cur == BILLED:
+            return (shelf, _with(orders, n, SHIPPING)), [("出荷", n)]
+        if cur in (CANCELLED, REJECTED):
+            return (shelf, _with(orders, n, REFUNDED)), [("返金", n)]
+        # 重複した入金や、すでに処理済みの注文は何もしない
+        return state, []
+
+    if kind == "取消":
+        if cur == BILLED:
+            return (shelf, _with(orders, n, CANCELLED)), []
+        if cur == SHIPPING:
+            return (shelf, _with(orders, n, CANCELLING)), [("中止", n)]
+        # 出荷済・中止依頼中・その他は取消を受け付けない
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (SHIPPING, CANCELLING):
+            # 品物は客の手元へ。押さえていた 1 個が棚から出ていく
+            return (shelf - 1, _with(orders, n, SHIPPED)), []
+        if cur == RETURNED_EARLY:
+            # 出ていった品物はすでに戻っているので、棚の数は変わらない
+            return (shelf, _with(orders, n, RETURNED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == CANCELLING:
+            return (shelf, _with(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur == SHIPPED:
+            return (shelf + 1, _with(orders, n, RETURNED)), [("返金", n)]
+        if cur in (SHIPPING, CANCELLING):
+            # 出荷済の知らせはこのあと届く。押さえは、その知らせまで保つ
+            return (shelf, _with(orders, n, RETURNED_EARLY)), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"不明なイベント: {event!r}")
+```

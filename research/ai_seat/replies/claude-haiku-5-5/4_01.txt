@@ -1,0 +1,40 @@
+from typing import Any, List, Tuple
+
+State = Tuple[Any, Any, Tuple[Any, ...]]
+Event = Tuple[str, Any]
+Action = Tuple[str, Any]
+
+INIT: State = (None, None, ())
+
+
+def _without(items: Tuple[Any, ...], x: Any) -> Tuple[Any, ...]:
+    return tuple(i for i in items if i != x)
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Action]]:
+    holder, waiting, pages = state
+    kind, who = event
+
+    if kind == "request":
+        if holder is None and waiting is None and who not in pages:
+            new_state: State = (holder, who, pages + (who,))
+            return new_state, [("page", who)]
+        return state, []
+
+    if kind == "timeout":
+        if waiting == who:
+            return (holder, None, pages), []
+        return state, []
+
+    if kind == "payment":
+        if who not in pages:
+            return state, []
+
+        pages = _without(pages, who)
+
+        if holder is None:
+            return (who, None, pages), [("ticket", who)]
+
+        return (holder, waiting, pages), [("refund", who)]
+
+    return state, []

@@ -1,0 +1,41 @@
+roster = ("Taro", "Hanako", "Jiro")
+
+
+def wait_for(name, condition):
+    while True:
+        value_ = yield ("read", name)
+        if condition(value_):
+            return value_
+
+
+def reserve(me):
+    while True:
+        yield ("write", "flag:" + me, True)
+        yield ("write", "x", me)
+
+        if (yield ("read", "y")) is not None:
+            yield ("write", "flag:" + me, False)
+            yield from wait_for("y", lambda v: v is None)
+            continue
+
+        yield ("write", "y", me)
+
+        if (yield ("read", "x")) != me:
+            yield ("write", "flag:" + me, False)
+            for person in roster:
+                yield from wait_for("flag:" + person, lambda v: v is not True)
+            if (yield ("read", "y")) != me:
+                yield from wait_for("y", lambda v: v is None)
+                continue
+
+        break
+
+    result = False
+    seat = yield ("read", "seat")
+    if seat is None:
+        yield ("write", "seat", me)
+        result = True
+
+    yield ("write", "y", None)
+    yield ("write", "flag:" + me, False)
+    return result

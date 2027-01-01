@@ -1,0 +1,30 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    my_flag = f"旗{me}"
+    other_flag = f"旗{other}"
+
+    # Peterson の相互排除。二人とも同じ「順番」を書くが、後に書いた方が待つ。
+    yield ("書く", my_flag, True)
+    yield ("書く", "順番", other)
+
+    while True:
+        other_wants = yield ("読む", other_flag)
+        if not other_wants:
+            break
+        turn = yield ("読む", "順番")
+        if turn != other:
+            break
+        # 相手が入りたく、順番も相手なので待つ
+
+    # ---- critical section ----
+    seat = yield ("読む", "席")
+    got = False
+    if seat is None:
+        yield ("書く", "席", me)
+        got = True
+    # ---- end ----
+
+    yield ("書く", my_flag, False)
+    return got
+```

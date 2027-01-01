@@ -1,0 +1,54 @@
+MEMBERS = ("A", "B")
+
+INIT = (None, (), 0)
+
+
+def _is_member(person):
+    return person in MEMBERS
+
+
+def _dispatch(state):
+    holder, queue, streak = state
+
+    if holder is not None or not queue:
+        return state, []
+
+    members = tuple(p for p in queue if _is_member(p))
+    generals = tuple(p for p in queue if not _is_member(p))
+
+    if generals and (not members or streak >= 2):
+        chosen = generals[0]
+        streak = 0
+    else:
+        chosen = members[0]
+        streak = streak + 1 if generals else 0
+
+    new_queue = tuple(p for p in queue if p != chosen)
+    new_state = (chosen, new_queue, streak)
+    return new_state, [("lend", chosen)]
+
+
+def step(state, event):
+    holder, queue, streak = state
+    kind, person = event
+
+    if kind == "ask":
+        if person == holder or person in queue:
+            return state, []
+        new_state = (holder, queue + (person,), streak)
+        return _dispatch(new_state)
+
+    if kind == "cancel":
+        if person not in queue:
+            return state, []
+        new_queue = tuple(p for p in queue if p != person)
+        if not any(not _is_member(p) for p in new_queue):
+            streak = 0
+        return (holder, new_queue, streak), []
+
+    if kind == "return":
+        if person != holder:
+            return state, []
+        return _dispatch((None, queue, streak))
+
+    return state, []

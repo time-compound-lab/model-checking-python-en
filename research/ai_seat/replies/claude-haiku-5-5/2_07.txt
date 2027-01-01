@@ -1,0 +1,47 @@
+INIT = (None, frozenset())
+
+
+def _get(recs, p):
+    for q, pending, paid, done in recs:
+        if q == p:
+            return pending, paid, done
+    return False, 0, 0
+
+
+def _put(recs, p, pending, paid, done):
+    rest = frozenset(r for r in recs if r[0] != p)
+    return rest | {(p, pending, paid, done)}
+
+
+def step(state, event):
+    seat, recs = state
+    kind, p = event
+    pending, paid, done = _get(recs, p)
+
+    if kind == "request":
+        if seat is not None:
+            return state, []
+        if pending:
+            return state, [("page", p)]
+        new_state = (seat, _put(recs, p, True, paid, done))
+        return new_state, [("page", p)]
+
+    if kind == "payment":
+        if not pending:
+            return state, []
+        paid += 1
+        done += 1
+        recs2 = _put(recs, p, False, paid, done)
+        if seat is None:
+            return (p, recs2), [("ticket", p)]
+        return (seat, recs2), [("refund", p)]
+
+    if kind == "timeout":
+        return state, []
+
+    raise ValueError(f"unknown event: {kind}")
+
+
+def check_invariant(state):
+    _, recs = state
+    return all(paid == done for _, _, paid, done in recs)

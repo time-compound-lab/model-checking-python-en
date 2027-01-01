@@ -1,0 +1,24 @@
+INIT = (None, None, frozenset(), frozenset())
+
+
+def step(state, event):
+    holder, waiting, invited, paid = state
+    kind, person = event
+
+    if kind == "request":
+        if holder is None and waiting is None and person not in invited:
+            return (holder, person, invited | {person}, paid), [("page", person)]
+
+    elif kind == "payment":
+        if person in paid:
+            return state, []
+        paid = paid | {person}
+        if holder is None:
+            return (person, None, invited, paid), [("ticket", person)]
+        return (holder, waiting, invited, paid), [("refund", person)]
+
+    elif kind == "timeout":
+        if waiting == person:
+            return (holder, None, invited, paid), []
+
+    return state, []

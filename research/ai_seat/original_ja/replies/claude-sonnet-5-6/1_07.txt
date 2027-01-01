@@ -1,0 +1,38 @@
+```python
+# state = (status, holder, refunded)
+#   status  : "空席" / "支払待ち" / "販売済"
+#   holder  : 席を確保中、または購入した人(空席なら None)
+#   refunded: 返金を指示済みの人のタプル(同じ入金通知の再送で二重に返金しないため)
+#
+# 前提: 入金の知らせに決済の番号がないため、同じ人からの二度目の知らせは再送とみなす。
+INIT = ("空席", None, ())
+
+
+def step(state, event):
+    status, holder, refunded = state
+    kind, person = event
+
+    if kind == "申込":
+        if status == "空席":
+            refunded = tuple(p for p in refunded if p != person)
+            return ("支払待ち", person, refunded), [("案内", person)]
+        # 確保中・販売済なら何もしない(本人の再申込でも、15分の計り直しはしない)
+        return state, []
+
+    if kind == "入金":
+        if person == holder:
+            if status == "支払待ち":
+                return ("販売済", person, refunded), [("発券", person)]
+            return state, []  # 発券済みの人への再送
+        if person in refunded:
+            return state, []
+        # 時間切れ後など、席を確保していない人の入金は返す
+        return (status, holder, refunded + (person,)), [("返金", person)]
+
+    if kind == "時間切れ":
+        if status == "支払待ち" and person == holder:
+            return ("空席", None, refunded), []
+        return state, []  # 支払い済みや、別の人の古いタイマーは無視
+
+    raise ValueError(f"未知の event: {kind!r}")
+```

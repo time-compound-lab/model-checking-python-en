@@ -1,0 +1,44 @@
+```python
+会員 = ("A", "B")
+一般 = ("C",)
+
+# state = (借りている人 または None, 待っている人のタプル（申込順）, 一般客が待っている間に会員へ貸した回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    借り手, 待ち, 会員回数 = state
+    種類, 人 = event
+    指示 = []
+
+    if 種類 == "申込":
+        if 人 != 借り手 and 人 not in 待ち:
+            待ち = 待ち + (人,)
+    elif 種類 == "取消":
+        待ち = tuple(p for p in 待ち if p != 人)
+    elif 種類 == "返却":
+        if 人 == 借り手:
+            借り手 = None
+    else:
+        raise ValueError(f"未知のイベント: {event!r}")
+
+    if 借り手 is None and 待ち:
+        一般待ち = [p for p in 待ち if p in 一般]
+        会員待ち = [p for p in 待ち if p in 会員]
+
+        if 一般待ち and (not 会員待ち or 会員回数 >= 2):
+            次 = 一般待ち[0]
+            会員回数 = 0
+        else:
+            次 = 会員待ち[0]
+            会員回数 = 会員回数 + 1 if 一般待ち else 0
+
+        待ち = tuple(p for p in 待ち if p != 次)
+        借り手 = 次
+        指示.append(("貸出", 次))
+
+    if not any(p in 一般 for p in 待ち):
+        会員回数 = 0
+
+    return (借り手, 待ち, 会員回数), 指示
+```

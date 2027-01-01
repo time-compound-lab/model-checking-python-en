@@ -1,0 +1,46 @@
+INIT = (None, (), ())
+
+member = frozenset({"A", "B"})
+
+
+def _choose(waiting, priority):
+    for person in waiting:
+        if person in member or person in priority:
+            return person
+    return waiting[0] if waiting else None
+
+
+def _lend(on_loan, waiting, priority):
+    if on_loan is not None or not waiting:
+        return (on_loan, waiting, priority), []
+
+    person = _choose(waiting, priority)
+    waiting = tuple(x for x in waiting if x != person)
+    priority = tuple(x for x in priority if x != person)
+
+    if person in member:
+        priority = priority + tuple(x for x in waiting if x not in member and x not in priority)
+
+    return (person, waiting, priority), [("lend", person)]
+
+
+def step(state, event):
+    on_loan, waiting, priority = state
+    kind, person = event
+
+    if kind == "ask":
+        if person != on_loan and person not in waiting:
+            waiting = waiting + (person,)
+
+    elif kind == "cancel":
+        waiting = tuple(x for x in waiting if x != person)
+        priority = tuple(x for x in priority if x != person)
+
+    elif kind == "return":
+        if on_loan == person:
+            on_loan = None
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return _lend(on_loan, waiting, priority)

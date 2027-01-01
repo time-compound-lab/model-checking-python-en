@@ -1,0 +1,20 @@
+```python
+def reserve(me):
+    # 読み書きだけで排他する(splitter 方式)。
+    # 二人が同時に押した場合、二人とも False になることはあるが、二人とも True にはならない。
+
+    # 自分が来たことを記録する(後から来た人が上書きする)
+    yield ("書く", "最後に来た人", me)
+
+    # すでに手続きに入った人がいれば、あきらめる
+    if (yield ("読む", "受付終了")):
+        return False
+    yield ("書く", "受付終了", True)
+
+    # その間にほかの人が来ていたら、あきらめる
+    if (yield ("読む", "最後に来た人")) != me:
+        return False
+
+    yield ("書く", "席", me)
+    return True
+```

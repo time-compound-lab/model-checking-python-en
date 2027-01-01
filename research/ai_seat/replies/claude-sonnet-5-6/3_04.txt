@@ -1,0 +1,35 @@
+from typing import NamedTuple, Optional
+
+
+class State(NamedTuple):
+    reserved: Optional[str] = None
+    owner: Optional[str] = None
+    paid: frozenset = frozenset()
+
+
+INIT = State()
+
+
+def step(state, event):
+    kind, person = event[0], event[1]
+
+    if kind == "request":
+        if state.owner is None and state.reserved is None:
+            return state._replace(reserved=person), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        number = event[2]
+        if number in state.paid:
+            return state, []
+        state = state._replace(paid=state.paid | {number})
+        if state.owner is None and state.reserved in (None, person):
+            return state._replace(reserved=None, owner=person), [("ticket", person)]
+        return state, [("refund", person)]
+
+    if kind == "timeout":
+        if state.reserved == person:
+            return state._replace(reserved=None), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

@@ -1,0 +1,43 @@
+```python
+"""席が 1 つだけの予約システムの中心部分。
+
+state = (owner, holder, seen)
+    owner  : 券を渡した人。まだ売れていなければ None
+    holder : 支払いを案内して、時間切れを待っている人。いなければ None
+    seen   : 処理済みの支払い番号の frozenset
+
+方針:
+    - 案内は、席が売れておらず、誰も支払い待ちでないときだけ出す。
+    - 初めて届いた支払いには、その場で必ず発券か返金のどちらかを返す。
+    - 時間切れ後の支払いは、席が空いていれば発券する。
+      別の人が支払い待ちなら、その人を優先して返金する。
+"""
+
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    owner, holder, seen = state
+    kind, person = event[0], event[1]
+
+    if kind == "申込":
+        if owner is None and holder is None:
+            return (owner, person, seen), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        number = event[2]
+        if number in seen:
+            return state, []
+        seen = seen | {number}
+        if owner is None and holder in (None, person):
+            return (person, None, seen), [("発券", person)]
+        return (owner, holder, seen), [("返金", person)]
+
+    if kind == "時間切れ":
+        if holder == person:
+            return (owner, None, seen), []
+        return state, []
+
+    raise ValueError(f"不明なイベントです: {event!r}")
+```

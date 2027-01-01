@@ -1,0 +1,43 @@
+INIT = frozenset()
+
+_OCCUPYING = ("billed", "awaiting shipment", "awaiting stop", "shipped")
+
+_TRANSITIONS = {
+    ("billed", "payment"): ("awaiting shipment", "ship"),
+    ("billed", "cancel"): ("cancel", None),
+
+    ("cancel", "payment"): ("refunded", "refund"),
+    ("decline", "payment"): ("refunded", "refund"),
+
+    ("awaiting shipment", "cancel"): ("awaiting stop", "stop"),
+    ("awaiting shipment", "shipped"): ("shipped", None),
+    ("awaiting shipment", "returned"): ("refunded", "refund"),
+
+    ("awaiting stop", "stopped"): ("refunded", "refund"),
+    ("awaiting stop", "shipped"): ("shipped", None),
+    ("awaiting stop", "returned"): ("refunded", "refund"),
+
+    ("shipped", "returned"): ("refunded", "refund"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if any(s in _OCCUPYING for s in orders.values()):
+            next_status, command = "decline", "decline"
+        else:
+            next_status, command = "billed", "bill"
+    elif (status, kind) in _TRANSITIONS:
+        next_status, command = _TRANSITIONS[status, kind]
+    else:
+        return state, []
+
+    orders[number] = next_status
+    commands = [] if command is None else [(command, number)]
+    return frozenset(orders.items()), commands

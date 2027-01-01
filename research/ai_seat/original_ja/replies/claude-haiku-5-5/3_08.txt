@@ -1,0 +1,39 @@
+```python
+from typing import FrozenSet, List, Optional, Tuple
+
+# state = (席の持ち主, 案内済みで時間切れになっていない人の集合, 受け付けた入金 (人, 番号) の集合)
+State = Tuple[Optional[str], FrozenSet[str], FrozenSet[Tuple[str, str]]]
+
+INIT: State = (None, frozenset(), frozenset())
+
+
+def step(state: State, event: tuple) -> Tuple[State, List[tuple]]:
+    seat, waiting, paid = state
+    kind = event[0]
+
+    if kind == "申込":
+        _, 人 = event
+        # 席が売れている、または支払い待ちの人は、案内を出さない
+        if seat is not None or 人 in waiting:
+            return state, []
+        return (seat, waiting | {人}, paid), [("案内", 人)]
+
+    if kind == "入金":
+        _, 人, 番号 = event
+        # 同じ番号の知らせは、もう一度届いても無視する
+        if (人, 番号) in paid:
+            return state, []
+        new_paid = paid | {(人, 番号)}
+        new_waiting = waiting - {人}
+        # 1 回の入金ごとに、発券か返金のどちらか一つだけを出す
+        if seat is None:
+            return (人, new_waiting, new_paid), [("発券", 人)]
+        return (seat, new_waiting, new_paid), [("返金", 人)]
+
+    if kind == "時間切れ":
+        _, 人 = event
+        # 支払いのページは使えるままにする。待ち状態だけを外す
+        return (seat, waiting - {人}, paid), []
+
+    raise ValueError(f"未知のイベントです: {event!r}")
+```

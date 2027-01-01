@@ -1,0 +1,27 @@
+INIT = (None, False, ())
+
+
+def step(state, event):
+    holder, sold, refunded = state
+    kind, person = event
+
+    if kind == "request":
+        if holder is None:
+            refunded = tuple(p for p in refunded if p != person)
+            return (person, False, refunded), [("page", person)]
+
+    elif kind == "payment":
+        if person == holder:
+            if not sold:
+                return (holder, True, refunded), [("ticket", person)]
+        elif person not in refunded:
+            return (holder, sold, refunded + (person,)), [("refund", person)]
+
+    elif kind == "timeout":
+        if person == holder and not sold:
+            return (None, False, refunded), []
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return state, []

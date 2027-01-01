@@ -1,0 +1,28 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    my_flag = "フラグ_" + me
+    other_flag = "フラグ_" + other
+
+    # Peterson のアルゴリズムで、二人の間で「席を読んで書く」部分を排他制御する
+    yield ("書く", my_flag, True)
+    yield ("書く", "ターン", other)
+
+    while True:
+        other_wants = yield ("読む", other_flag)
+        if not other_wants:
+            break
+        turn = yield ("読む", "ターン")
+        if turn != other:
+            break
+    # ここからが排他区間（クリティカルセクション）
+
+    seat = yield ("読む", "席")
+    got = False
+    if seat is None:
+        yield ("書く", "席", me)
+        got = True
+
+    yield ("書く", my_flag, False)
+    return got
+```

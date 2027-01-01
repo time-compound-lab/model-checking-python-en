@@ -1,0 +1,78 @@
+```python
+"""通販の注文を受けるしくみの中心(品物は1種類、在庫は1個)。
+
+state は (番号, 状況) の組を並べたタプル。状況は次のどれか。
+    "請求中"  支払いのページを見せた。入金はまだ
+    "断り"    注文を断った
+    "取消"    入金の前に取り消された
+    "出荷中"  出荷を頼んで、知らせを待っている
+    "中止中"  中止を頼んで、知らせを待っている
+    "出荷済"  品物は客のもの
+    "返金済"  代金を返した
+
+品物は、支払いのページを見せた時ではなく、入金された時に押さえる。
+払わない客がいても、品物が押さえられたままにならないようにするため。
+"""
+
+INIT = ()
+
+# この状況の注文が1つでもあれば、品物は押さえられているか、倉庫にない
+_HOLDING = ("出荷中", "中止中", "出荷済")
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    free = not any(s in _HOLDING for s in orders.values())
+    new_status = status
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            new_status, action = ("請求中", "請求") if free else ("断り", "断り")
+            commands.append((action, number))
+
+    elif kind == "入金":
+        if status == "請求中" and free:
+            new_status = "出荷中"
+            commands.append(("出荷", number))
+        elif status in (None, "請求中", "取消", "断り"):
+            # 品物を渡せない入金は、すぐに返す
+            new_status = "返金済"
+            commands.append(("返金", number))
+        # それ以外は、同じ知らせがもう一度届いたもの
+
+    elif kind == "取消":
+        if status == "請求中":
+            new_status = "取消"
+        elif status == "出荷中":
+            # もう送り出しているかもしれないので、返金は倉庫の返事を待つ
+            new_status = "中止中"
+            commands.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 中止が間に合わなかった場合も、客は品物を受け取る
+        if status in ("出荷中", "中止中"):
+            new_status = "出荷済"
+
+    elif kind == "中止済":
+        if status in ("出荷中", "中止中"):
+            new_status = "返金済"
+            commands.append(("返金", number))
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある。
+        # 後から届く出荷済は、返金済なので無視される
+        if status in _HOLDING:
+            new_status = "返金済"
+            commands.append(("返金", number))
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    if new_status != status:
+        orders[number] = new_status
+
+    return tuple(orders.items()), commands
+```

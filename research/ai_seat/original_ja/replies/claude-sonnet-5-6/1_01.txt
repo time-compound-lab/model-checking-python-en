@@ -1,0 +1,34 @@
+```python
+# state = (席の持ち主, 発券済みか, 案内して入金がまだの人たち)
+# 入金の知らせには支払いを区別する番号がないため、
+# 一人につき未入金の案内は一件とみなし、二度目以降の知らせは再送として無視する。
+INIT = (None, False, frozenset())
+
+
+def step(state, event):
+    holder, sold, unpaid = state
+    kind, person = event
+
+    if kind == "申込":
+        # 席が空いているときだけ仮押さえする
+        if holder is None:
+            return (person, False, unpaid | {person}), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        if person not in unpaid:
+            return state, []
+        unpaid = unpaid - {person}
+        if person == holder and not sold:
+            return (holder, True, unpaid), [("発券", person)]
+        # 時間切れの後に届いた入金は返金する
+        return (holder, sold, unpaid), [("返金", person)]
+
+    if kind == "時間切れ":
+        # 支払い前の持ち主だけを外す(入金が遅れて届く場合に備え、unpaid には残す)
+        if person == holder and not sold:
+            return (None, False, unpaid), []
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")
+```

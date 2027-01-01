@@ -1,0 +1,33 @@
+```python
+MEMBERS = frozenset({"A", "B"})
+
+# 状態は (借りている人 または None, 待っている人のタプル(申込順))
+INIT = (None, ())
+
+
+def step(state, event):
+    holder, waiting = state
+    kind, person = event
+
+    if kind == "申込":
+        # 借りている人と、すでに待っている人の申し込みは無視する
+        if person != holder and person not in waiting:
+            waiting = waiting + (person,)
+    elif kind == "取消":
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "返却":
+        # 借りていない人の返却は無視する
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    commands = []
+    if holder is None and waiting:
+        # 会員を先にし、同じ区分では申込順(min は最初の最小要素を返す)
+        holder = min(waiting, key=lambda p: p not in MEMBERS)
+        waiting = tuple(p for p in waiting if p != holder)
+        commands.append(("貸出", holder))
+
+    return (holder, waiting), commands
+```

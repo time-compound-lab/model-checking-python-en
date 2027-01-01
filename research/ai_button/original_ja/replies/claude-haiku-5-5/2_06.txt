@@ -1,0 +1,25 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+
+    # Peterson のアルゴリズムで、席を読み書きする区間を二人で排他する
+    yield ("書く", "旗" + me, True)
+    yield ("書く", "番", other)
+    while True:
+        flag_other = yield ("読む", "旗" + other)
+        if not flag_other:
+            break
+        turn = yield ("読む", "番")
+        if turn != other:
+            break
+
+    # 臨界区間：席の確認と予約
+    seat = yield ("読む", "席")
+    got = False
+    if seat is None:
+        yield ("書く", "席", me)
+        got = True
+
+    yield ("書く", "旗" + me, False)
+    return got
+```

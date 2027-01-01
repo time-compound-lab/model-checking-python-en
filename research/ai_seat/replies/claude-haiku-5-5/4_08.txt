@@ -1,0 +1,42 @@
+INIT = (None, None, frozenset())
+
+
+def _get(accounts, p):
+    for row in accounts:
+        if row[0] == p:
+            return row
+    return (p, 0, 0, 0, 0)
+
+
+def _put(accounts, row):
+    return frozenset(r for r in accounts if r[0] != row[0]) | {row}
+
+
+def step(state, event):
+    seat, pending, accounts = state
+    kind, p = event
+    _, pages, paid, issued, refunded = _get(accounts, p)
+
+    if kind == "request":
+        if seat is None and pending is None and pages == 0:
+            row = (p, pages + 1, paid, issued, refunded)
+            return (seat, p, _put(accounts, row)), [("page", p)]
+        return state, []
+
+    if kind == "timeout":
+        if pending == p:
+            return (seat, None, accounts), []
+        return state, []
+
+    if kind == "payment":
+        if pages == 0:
+            return state, []
+
+        if seat is None:
+            row = (p, pages - 1, paid + 1, issued + 1, refunded)
+            return (p, None, _put(accounts, row)), [("ticket", p)]
+
+        row = (p, pages - 1, paid + 1, issued, refunded + 1)
+        return (seat, pending, _put(accounts, row)), [("refund", p)]
+
+    raise ValueError(f"unknown event: {event!r}")

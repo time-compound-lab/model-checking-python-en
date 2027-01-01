@@ -1,0 +1,49 @@
+```python
+INIT = (None, (), ())  # (貸し出し中の人, 待ち行列, 一般で追い越されて優先扱いの人)
+
+会員 = frozenset({"A", "B"})
+
+
+def _選ぶ(待ち, 優先):
+    for 人 in 待ち:
+        if 人 in 会員 or 人 in 優先:
+            return 人
+    return 待ち[0] if 待ち else None
+
+
+def _貸す(貸出中, 待ち, 優先):
+    if 貸出中 is not None or not 待ち:
+        return (貸出中, 待ち, 優先), []
+
+    人 = _選ぶ(待ち, 優先)
+    待ち = tuple(x for x in 待ち if x != 人)
+    優先 = tuple(x for x in 優先 if x != 人)
+
+    if 人 in 会員:
+        # 会員に先を越された一般の客は、次は優先される
+        優先 = 優先 + tuple(x for x in 待ち if x not in 会員 and x not in 優先)
+
+    return (人, 待ち, 優先), [("貸出", 人)]
+
+
+def step(state, event):
+    貸出中, 待ち, 優先 = state
+    種類, 人 = event
+
+    if 種類 == "申込":
+        if 人 != 貸出中 and 人 not in 待ち:
+            待ち = 待ち + (人,)
+
+    elif 種類 == "取消":
+        待ち = tuple(x for x in 待ち if x != 人)
+        優先 = tuple(x for x in 優先 if x != 人)
+
+    elif 種類 == "返却":
+        if 貸出中 == 人:
+            貸出中 = None
+
+    else:
+        raise ValueError(f"不明な event: {event!r}")
+
+    return _貸す(貸出中, 待ち, 優先)
+```

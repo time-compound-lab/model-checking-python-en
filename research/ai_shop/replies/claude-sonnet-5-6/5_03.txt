@@ -1,0 +1,64 @@
+INIT = (None, ())
+
+
+def step(state, event):
+    holder, orders = state
+    kind, number = event
+    status = dict(orders).get(number)
+    new_status = status
+    commands = []
+
+    if kind == "order":
+        if status is None:
+            if holder is None:
+                holder = number
+                new_status = "billed"
+                commands.append(("bill", number))
+            else:
+                new_status = "decline"
+                commands.append(("decline", number))
+
+    elif kind == "payment":
+        if status == "billed":
+            new_status = "awaiting shipment"
+            commands.append(("ship", number))
+        elif status in (None, "cancel", "decline"):
+            new_status = "refunded"
+            commands.append(("refund", number))
+
+    elif kind == "cancel":
+        if status in (None, "billed"):
+            new_status = "cancel"
+            if holder == number:
+                holder = None
+        elif status == "awaiting shipment":
+            new_status = "awaiting stop"
+            commands.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in ("awaiting shipment", "awaiting stop"):
+            new_status = "shipped"
+
+    elif kind == "stopped":
+        if status == "awaiting stop":
+            new_status = "refunded"
+            commands.append(("refund", number))
+            if holder == number:
+                holder = None
+
+    elif kind == "returned":
+        if status in ("awaiting shipment", "awaiting stop", "shipped"):
+            new_status = "refunded"
+            commands.append(("refund", number))
+            if holder == number:
+                holder = None
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    if new_status != status:
+        orders = tuple(
+            (n, s) for n, s in orders if n != number
+        ) + ((number, new_status),)
+
+    return (holder, orders), commands

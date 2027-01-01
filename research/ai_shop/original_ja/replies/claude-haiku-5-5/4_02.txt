@@ -1,0 +1,71 @@
+```python
+# 状態は (在庫, 押さえている注文の番号, 注文の一覧) の組。
+#   在庫: 倉庫にある数（0 か 1）
+#   押さえている注文の番号: 品物を押さえている注文の番号。無ければ None
+#   注文の一覧: (番号, 状態) の組を並べたタプル
+INIT = (1, None, ())
+
+
+def _status(orders, oid):
+    for k, s in orders:
+        if k == oid:
+            return s
+    return None
+
+
+def _with_status(orders, oid, status):
+    if _status(orders, oid) is None:
+        return orders + ((oid, status),)
+    return tuple((k, status if k == oid else s) for k, s in orders)
+
+
+def step(state, event):
+    stock, holder, orders = state
+    kind, oid = event
+    status = _status(orders, oid)
+
+    if kind == "注文":
+        if status is not None:  # 同じ注文の重複は無視
+            return state, []
+        if stock == 1 and holder is None:  # 品物があり、ほかに押さえられていない
+            return (stock, oid, _with_status(orders, oid, "請求中")), [("請求", oid)]
+        return (stock, holder, _with_status(orders, oid, "断り済")), [("断り", oid)]
+
+    if kind == "入金":
+        if status == "請求中" and holder == oid and stock == 1:
+            # 押さえている注文の代金が払われた。出荷を頼む
+            return (stock, holder, _with_status(orders, oid, "出荷依頼中")), [("出荷", oid)]
+        if status in ("取消済", "断り済"):
+            # 取り消したあとに払われた。品物は送らず、返金する（二重返金は状態で防ぐ）
+            return (stock, holder, _with_status(orders, oid, "返金済")), [("返金", oid)]
+        return state, []  # 重複した入金など
+
+    if kind == "取消":
+        if status == "請求中":
+            # 払われる前の取消。品物の押さえを外す
+            return (stock, None, _with_status(orders, oid, "取消済")), []
+        if status == "出荷依頼中":
+            # 払われたあとの取消。出荷をやめるよう頼む
+            return (stock, holder, _with_status(orders, oid, "中止依頼中")), [("中止", oid)]
+        return state, []  # 出荷済などは取消として扱わない
+
+    if kind == "出荷済":
+        if status in ("出荷依頼中", "中止依頼中"):
+            # 品物が倉庫から出た。倉庫の在庫は 0 になり、押さえも外れる
+            return (0, None, _with_status(orders, oid, "出荷済")), []
+        return state, []
+
+    if kind == "中止済":
+        if status in ("出荷依頼中", "中止依頼中"):
+            # 出荷されなかった。品物は倉庫に残り、押さえを外して返金する
+            return (stock, None, _with_status(orders, oid, "返金済")), [("返金", oid)]
+        return state, []
+
+    if kind == "返品":
+        if status == "出荷済":
+            # 返ってきた品物は、また売れる状態に戻す。代金は返す
+            return (1, holder, _with_status(orders, oid, "返品済")), [("返金", oid)]
+        return state, []
+
+    raise ValueError(f"不明なイベント: {kind!r}")
+```

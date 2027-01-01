@@ -1,0 +1,52 @@
+```python
+INIT = (None, frozenset())  # (券を持つ人, 各人の記録の集合)
+
+
+def _get(recs, p):
+    for q, pending, paid, done in recs:
+        if q == p:
+            return pending, paid, done
+    return False, 0, 0
+
+
+def _put(recs, p, pending, paid, done):
+    rest = frozenset(r for r in recs if r[0] != p)
+    return rest | {(p, pending, paid, done)}
+
+
+def step(state, event):
+    seat, recs = state
+    kind, p = event
+    pending, paid, done = _get(recs, p)
+
+    if kind == "申込":
+        if seat is not None:
+            return state, []
+        if pending:
+            # 未使用の支払いページがあるので、同じページをもう一度見せる
+            return state, [("案内", p)]
+        new_state = (seat, _put(recs, p, True, paid, done))
+        return new_state, [("案内", p)]
+
+    if kind == "入金":
+        if not pending:
+            # 案内に対応しない入金は、同じ支払いの重複とみなして無視する
+            return state, []
+        paid += 1
+        done += 1  # このあと必ず発券か返金のどちらか 1 つを出す
+        recs2 = _put(recs, p, False, paid, done)
+        if seat is None:
+            return (p, recs2), [("発券", p)]
+        return (seat, recs2), [("返金", p)]
+
+    if kind == "時間切れ":
+        # 支払いページは時間切れのあとも使えるので、状態は変えない
+        return state, []
+
+    raise ValueError(f"未知のイベント: {kind}")
+
+
+def check_invariant(state):
+    _, recs = state
+    return all(paid == done for _, _, paid, done in recs)
+```

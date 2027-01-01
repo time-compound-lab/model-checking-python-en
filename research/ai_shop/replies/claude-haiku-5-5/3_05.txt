@@ -1,0 +1,78 @@
+INIT = (1, ())
+
+UNPAID = "unpaid"
+SHIP_REQ = "ship_req"
+CANCEL_REQ = "cancel_req"
+CANCELLED = "cancelled"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+RETURNED = "returned"
+REJECTED = "rejected"
+
+HOLDING = (UNPAID, SHIP_REQ, CANCEL_REQ)
+
+
+def _status(orders, oid):
+    for k, s in orders:
+        if k == oid:
+            return s
+    return None
+
+
+def _with_status(orders, oid, status):
+    if _status(orders, oid) is None:
+        return orders + ((oid, status),)
+    return tuple((k, status if k == oid else s) for k, s in orders)
+
+
+def _held(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, oid = event
+    cur = _status(orders, oid)
+    actions = []
+
+    if kind == "order":
+        if cur is None:
+            if stock - _held(orders) > 0:
+                orders = _with_status(orders, oid, UNPAID)
+                actions.append(("bill", oid))
+            else:
+                orders = _with_status(orders, oid, REJECTED)
+                actions.append(("decline", oid))
+
+    elif kind == "payment":
+        if cur == UNPAID:
+            orders = _with_status(orders, oid, SHIP_REQ)
+            actions.append(("ship", oid))
+        elif cur == CANCELLED:
+            orders = _with_status(orders, oid, REFUNDED)
+            actions.append(("refund", oid))
+
+    elif kind == "cancel":
+        if cur == UNPAID:
+            orders = _with_status(orders, oid, CANCELLED)
+        elif cur == SHIP_REQ:
+            orders = _with_status(orders, oid, CANCEL_REQ)
+            actions.append(("stop", oid))
+
+    elif kind == "shipped":
+        if cur in (SHIP_REQ, CANCEL_REQ):
+            stock -= 1
+            orders = _with_status(orders, oid, SHIPPED)
+
+    elif kind == "stopped":
+        if cur == CANCEL_REQ:
+            orders = _with_status(orders, oid, REFUNDED)
+            actions.append(("refund", oid))
+
+    elif kind == "returned":
+        if cur == SHIPPED:
+            stock += 1
+            orders = _with_status(orders, oid, RETURNED)
+            actions.append(("refund", oid))
+
+    return (stock, orders), actions

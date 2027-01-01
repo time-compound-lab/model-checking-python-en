@@ -1,0 +1,29 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    my_flag = "flag_" + me
+    other_flag = "flag_" + other
+
+    # Peterson の相互排除（読み書きだけで実現）
+    yield ("書く", my_flag, True)
+    yield ("書く", "turn", other)
+
+    while True:
+        other_wants = yield ("読む", other_flag)
+        if not other_wants:
+            break
+        turn = yield ("読む", "turn")
+        if turn != other:
+            break
+
+    # クリティカルセクション
+    seat = yield ("読む", "席")
+    got = False
+    if seat is None:
+        yield ("書く", "席", me)
+        got = True
+
+    # 解放
+    yield ("書く", my_flag, False)
+    return got
+```

@@ -1,0 +1,34 @@
+```python
+# state = (状況, 席の持ち主, 返金済みの人たち)
+# 状況: "空席" / "支払待ち" / "発券済"
+# 前提: 入金の知らせは同じものが重ねて届くことがある。支払いは 1 回の案内につき 1 回まで。
+
+INIT = ("空席", None, frozenset())
+
+
+def step(state, event):
+    status, holder, refunded = state
+    kind, person = event
+
+    if kind == "申込":
+        if status == "空席":
+            return ("支払待ち", person, refunded - {person}), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        if person == holder:
+            if status == "支払待ち":
+                return ("発券済", person, refunded), [("発券", person)]
+            return state, []  # 発券後に重ねて届いた知らせ
+        if person in refunded:
+            return state, []  # 返金後に重ねて届いた知らせ
+        # 時間切れ後の入金など、席を渡せない人には返金する
+        return (status, holder, refunded | {person}), [("返金", person)]
+
+    if kind == "時間切れ":
+        if status == "支払待ち" and person == holder:
+            return ("空席", None, refunded), []
+        return state, []
+
+    raise ValueError(f"未知の event: {event!r}")
+```

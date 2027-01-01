@@ -1,0 +1,52 @@
+INIT = (None, frozenset())
+
+
+def step(state, event):
+    holder, frozen = state
+    orders = dict(frozen)
+    kind, number = event
+    status = orders.get(number)
+    actions = []
+
+    if kind == "order":
+        if status is None:
+            if holder is None:
+                orders[number] = "billed"
+                actions.append(("bill", number))
+            else:
+                orders[number] = "decline"
+                actions.append(("decline", number))
+
+    elif kind == "payment":
+        if status == "billed" and holder is None:
+            holder = number
+            orders[number] = "awaiting shipment"
+            actions.append(("ship", number))
+        elif status in (None, "billed", "canceled", "decline"):
+            orders[number] = "refunded"
+            actions.append(("refund", number))
+
+    elif kind == "cancel":
+        if status == "billed":
+            orders[number] = "canceled"
+        elif status == "awaiting shipment":
+            orders[number] = "awaiting stop"
+            actions.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in ("awaiting shipment", "awaiting stop"):
+            orders[number] = "shipped"
+
+    elif kind == "stopped":
+        if status in ("awaiting shipment", "awaiting stop"):
+            orders[number] = "refunded"
+            holder = None
+            actions.append(("refund", number))
+
+    elif kind == "returned":
+        if status in ("awaiting shipment", "awaiting stop", "shipped"):
+            orders[number] = "refunded"
+            holder = None
+            actions.append(("refund", number))
+
+    return (holder, frozenset(orders.items())), actions

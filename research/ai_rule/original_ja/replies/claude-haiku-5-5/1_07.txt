@@ -1,0 +1,3 @@
+```python
+((not (冷蔵1 or 冷蔵2 or 冷蔵3 or 冷蔵4 or 冷蔵5 or 冷蔵6 or 冷蔵7 or 冷蔵8 or 大型1 or 大型2 or 大型3 or 大型4 or 大型5 or 大型6 or 大型7 or 大型8)) and ((予約1 or 予約2 or 予約3 or 予約4 or 予約5 or 予約6 or 予約7 or 予約8) or ((会員 or 初回) and 券 and not 離島))) or (離島 and 会員 and not (大型1 or 大型2 or 大型3 or 大型4 or 大型5 or 大型6 or 大型7 or 大型8))
+```

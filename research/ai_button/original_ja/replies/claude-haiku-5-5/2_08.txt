@@ -1,0 +1,33 @@
+```python
+def reserve(me):
+    # 二人（"A" と "B"）を想定。相手の名前を決める。
+    other = "B" if me == "A" else "A"
+    my_flag = "フラグ_" + me
+    other_flag = "フラグ_" + other
+
+    # 入りたい意思を示す
+    yield ("書く", my_flag, True)
+    # 譲る（順番を相手に渡す）
+    yield ("書く", "ターン", other)
+
+    # 相手も入りたがっていて、かつ順番が相手なら待つ
+    while True:
+        wants = yield ("読む", other_flag)
+        if not wants:
+            break
+        turn = yield ("読む", "ターン")
+        if turn != other:
+            break
+
+    # ---- critical section（同時に一人だけ）----
+    seat = yield ("読む", "席")
+    ok = False
+    if seat is None:
+        yield ("書く", "席", me)
+        ok = True
+    # ---- ここまで ----
+
+    # 入りたい意思を取り下げる
+    yield ("書く", my_flag, False)
+    return ok
+```

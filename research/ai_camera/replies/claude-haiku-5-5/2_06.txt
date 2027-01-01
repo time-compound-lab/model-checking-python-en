@@ -1,0 +1,53 @@
+MEMBERS = ("A", "B")
+
+INIT = (None, (), (), False)
+
+
+def _dispatch(state):
+    holder, members, generals, skipped = state
+
+    if holder is not None:
+        return state, []
+
+    if generals and (skipped or not members):
+        person = generals[0]
+        new_state = (person, members, generals[1:], False)
+        return new_state, [("lend", person)]
+
+    if members:
+        person = members[0]
+        new_state = (person, members[1:], generals, bool(generals))
+        return new_state, [("lend", person)]
+
+    return state, []
+
+
+def step(state, event):
+    kind, person = event
+    holder, members, generals, skipped = state
+
+    if kind == "ask":
+        if person == holder or person in members or person in generals:
+            return state, []
+        if person in MEMBERS:
+            state = (holder, members + (person,), generals, skipped)
+        else:
+            state = (holder, members, generals + (person,), skipped)
+        return _dispatch(state)
+
+    if kind == "cancel":
+        state = (
+            holder,
+            tuple(p for p in members if p != person),
+            tuple(p for p in generals if p != person),
+            skipped,
+        )
+        return _dispatch(state)
+
+    if kind == "return":
+        if holder != person:
+            return state, []
+        state = (None, members, generals, skipped)
+        return _dispatch(state)
+
+    raise ValueError(f"unknown event: {kind!r}")

@@ -1,0 +1,51 @@
+INIT = (None, (), 0)
+
+MEMBERS = frozenset({"A", "B"})
+
+
+def _is_member(person):
+    return person in MEMBERS
+
+
+def _dispatch(state):
+    holder, queue, streak = state
+    if holder is not None or not queue:
+        return state, []
+
+    members = tuple(p for p in queue if _is_member(p))
+    generals = tuple(p for p in queue if not _is_member(p))
+
+    if members and (not generals or streak < 2):
+        pick = members[0]
+        streak = streak + 1 if generals else 0
+    else:
+        pick = generals[0]
+        streak = 0
+
+    queue = tuple(p for p in queue if p != pick)
+    return (pick, queue, streak), [("lend", pick)]
+
+
+def step(state, event):
+    holder, queue, streak = state
+    kind, person = event
+
+    if kind == "ask":
+        if person != holder and person not in queue:
+            state = (holder, queue + (person,), streak)
+    elif kind == "cancel":
+        if person in queue:
+            state = (holder, tuple(p for p in queue if p != person), streak)
+    elif kind == "return":
+        if person == holder:
+            state = (None, queue, streak)
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    new_state, orders = _dispatch(state)
+
+    holder, queue, streak = new_state
+    if not any(not _is_member(p) for p in queue):
+        new_state = (holder, queue, 0)
+
+    return new_state, orders

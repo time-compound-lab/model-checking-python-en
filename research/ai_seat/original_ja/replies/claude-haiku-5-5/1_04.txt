@@ -1,0 +1,32 @@
+```python
+INIT = ("空き",)
+
+
+def step(state, event):
+    kind, 人 = event
+    状態 = state[0]
+
+    if 状態 == "空き":
+        if kind == "申込":
+            return ("保留", 人), [("案内", 人)]
+        if kind == "入金":
+            return state, [("返金", 人)]
+        return state, []
+
+    if 状態 == "保留":
+        持ち主 = state[1]
+        if kind == "入金":
+            if 人 == 持ち主:
+                return ("販売済み", 持ち主), [("発券", 持ち主)]
+            return state, [("返金", 人)]
+        if kind == "時間切れ" and 人 == 持ち主:
+            return INIT, []
+        return state, []
+
+    if 状態 == "販売済み":
+        if kind == "入金":
+            return state, [("返金", 人)]
+        return state, []
+
+    return state, []
+```

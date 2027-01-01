@@ -1,0 +1,57 @@
+INIT = (1, None, ())
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _set(orders, n, s):
+    rest = tuple(p for p in orders if p[0] != n)
+    return rest + ((n, s),)
+
+
+def step(state, event):
+    stock, holder, orders = state
+    kind, n = event
+    status = _get(orders, n)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if stock == 1 and holder is None:
+            return (stock, n, _set(orders, n, "billed")), [("bill", n)]
+        return state, [("decline", n)]
+
+    if kind == "payment":
+        if status == "billed":
+            return (stock, holder, _set(orders, n, "ship asked")), [("ship", n)]
+        if status == "canceled":
+            return (stock, holder, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if status == "billed":
+            return (stock, None, _set(orders, n, "canceled")), []
+        if status == "ship asked":
+            return (stock, holder, _set(orders, n, "stop asked")), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if status in ("ship asked", "stop asked"):
+            return (0, None, _set(orders, n, "shipped")), []
+        return state, []
+
+    if kind == "stopped":
+        if status == "stop asked":
+            return (stock, None, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if status == "shipped":
+            return (1, None, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    return state, []

@@ -1,0 +1,67 @@
+awaiting_payment = "awaiting payment"
+ship_requested = "ship requested"
+stop_requested = "stop requested"
+delivered = "delivered"
+refunded = "refunded"
+return_received = "return received"
+canceled = "canceled"
+declined = "declined"
+
+INIT = (1, ())
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _set(orders, n, s):
+    rest = [(k, v) for k, v in orders if k != n]
+    rest.append((n, s))
+    return tuple(sorted(rest, key=lambda p: p[0]))
+
+
+def step(state, event):
+    free, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if free >= 1:
+            return (free - 1, _set(orders, n, awaiting_payment)), [("bill", n)]
+        return (free, _set(orders, n, declined)), [("decline", n)]
+
+    if kind == "payment":
+        if cur == awaiting_payment:
+            return (free, _set(orders, n, ship_requested)), [("ship", n)]
+        if cur in (canceled, declined):
+            return (free, _set(orders, n, refunded)), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == awaiting_payment:
+            return (free + 1, _set(orders, n, canceled)), []
+        if cur == ship_requested:
+            return (free, _set(orders, n, stop_requested)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (ship_requested, stop_requested):
+            return (free, _set(orders, n, delivered)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == stop_requested:
+            return (free + 1, _set(orders, n, refunded)), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if cur == delivered:
+            return (free + 1, _set(orders, n, return_received)), [("refund", n)]
+        return state, []
+
+    return state, []

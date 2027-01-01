@@ -1,0 +1,61 @@
+INIT = ()
+
+STOCK = 1
+
+BILLED = "billed"
+CLOSED = "void"
+SHIPPING = "shipping"
+STOPPING = "stopping"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+
+HOLDING = (SHIPPING, STOPPING, SHIPPED)
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    sold_out = sum(s in HOLDING for s in orders.values()) >= STOCK
+
+    new_status = status
+    commands = []
+
+    if kind == "order" and status is None:
+        if sold_out:
+            new_status = CLOSED
+            commands = [("decline", number)]
+        else:
+            new_status = BILLED
+            commands = [("bill", number)]
+
+    elif kind == "payment":
+        if status == BILLED:
+            if sold_out:
+                new_status = REFUNDED
+                commands = [("decline", number), ("refund", number)]
+            else:
+                new_status = SHIPPING
+                commands = [("ship", number)]
+        elif status in (None, CLOSED):
+            new_status = REFUNDED
+            commands = [("refund", number)]
+
+    elif kind == "cancel":
+        if status in (None, BILLED):
+            new_status = CLOSED
+        elif status == SHIPPING:
+            new_status = STOPPING
+            commands = [("stop", number)]
+
+    elif kind == "shipped" and status in (SHIPPING, STOPPING):
+        new_status = SHIPPED
+
+    elif kind == "stopped" and status == STOPPING:
+        new_status = REFUNDED
+        commands = [("refund", number)]
+
+    if new_status != status:
+        orders[number] = new_status
+
+    return tuple(orders.items()), commands

@@ -1,0 +1,54 @@
+```python
+INIT = (("空き",), frozenset(), frozenset(), frozenset())
+
+
+def _get(table, p):
+    for k, v in table:
+        if k == p:
+            return v
+    return 0
+
+
+def _set(table, p, v):
+    rest = [(k, x) for k, x in table if k != p]
+    return frozenset(rest + ([(p, v)] if v else []))
+
+
+def _add(table, p, d):
+    return _set(table, p, _get(table, p) + d)
+
+
+def step(state, event):
+    seat, pages, paid, done = state
+    kind, p = event
+    out = []
+
+    if kind == "申込":
+        if seat[0] == "売却" or (seat[0] == "保持" and seat[1] != p):
+            return state, []
+        seat = ("保持", p)
+        if _get(pages, p) == 0:
+            pages = _add(pages, p, 1)
+        out.append(("案内", p))
+
+    elif kind == "時間切れ":
+        if seat == ("保持", p):
+            seat = ("空き",)
+
+    elif kind == "入金":
+        if _get(pages, p) == 0:
+            return state, []  # 同じ支払いの重複通知は無視する
+        pages = _add(pages, p, -1)
+        paid = _add(paid, p, 1)
+        if seat[0] == "空き" or seat == ("保持", p):
+            seat = ("売却", p)
+            out.append(("発券", p))
+        else:
+            out.append(("返金", p))
+        done = _add(done, p, 1)
+
+    else:
+        raise ValueError(f"不明なイベント: {event!r}")
+
+    return (seat, pages, paid, done), out
+```

@@ -1,0 +1,39 @@
+INIT = ()
+
+_HOLDING = ("shipping", "stopping", "shipped")
+
+
+def _set(state, number, status):
+    if any(n == number for n, _ in state):
+        return tuple((n, status if n == number else s) for n, s in state)
+    return state + ((number, status),)
+
+
+def step(state, event):
+    kind, number = event
+    status = dict(state).get(number)
+    available = not any(s in _HOLDING for _, s in state)
+
+    if kind == "order" and status is None:
+        if available:
+            return _set(state, number, "billed"), [("bill", number)]
+        return _set(state, number, "decline"), [("decline", number)]
+
+    if kind == "payment" and status in ("billed", "canceled"):
+        if status == "billed" and available:
+            return _set(state, number, "shipping"), [("ship", number)]
+        return _set(state, number, "refunded"), [("refund", number)]
+
+    if kind == "cancel":
+        if status == "billed":
+            return _set(state, number, "canceled"), []
+        if status == "shipping":
+            return _set(state, number, "stopping"), [("stop", number)]
+
+    if kind == "shipped" and status in ("shipping", "stopping"):
+        return _set(state, number, "shipped"), []
+
+    if kind == "stopped" and status in ("shipping", "stopping"):
+        return _set(state, number, "refunded"), [("refund", number)]
+
+    return state, []

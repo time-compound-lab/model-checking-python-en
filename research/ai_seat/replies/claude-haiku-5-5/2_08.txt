@@ -1,0 +1,62 @@
+from typing import NamedTuple, Optional, FrozenSet, Tuple, List, Any
+
+
+class State(NamedTuple):
+    sold: Optional[Any]
+    reserved: Optional[Any]
+    opened: FrozenSet[Any]
+    ledger: Tuple[Tuple[Any, int, int], ...]
+
+
+INIT = State(sold=None, reserved=None, opened=frozenset(), ledger=())
+
+
+def _bump(ledger, who, paid=0, out=0):
+    items = list(ledger)
+    for i, (p, pd, o) in enumerate(items):
+        if p == who:
+            items[i] = (p, pd + paid, o + out)
+            return tuple(items)
+    return tuple(items) + ((who, paid, out),)
+
+
+def balanced(state):
+    return all(pd == o for _, pd, o in state.ledger)
+
+
+def step(state, event):
+    kind, who = event
+
+    if kind == "request":
+        if state.sold is not None:
+            return state, []
+        if state.reserved is not None and state.reserved != who:
+            return state, []
+        new = State(state.sold, who, state.opened | {who}, state.ledger)
+        return new, [("page", who)]
+
+    if kind == "timeout":
+        if state.reserved == who:
+            new = State(state.sold, None, state.opened, state.ledger)
+            return new, []
+        return state, []
+
+    if kind == "payment":
+        if who not in state.opened:
+            return state, []
+
+        opened = state.opened - {who}
+        ledger = _bump(state.ledger, who, paid=1)
+
+        if state.sold is None and state.reserved in (None, who):
+            ledger = _bump(ledger, who, out=1)
+            new = State(who, None, opened, ledger)
+            assert balanced(new)
+            return new, [("ticket", who)]
+
+        ledger = _bump(ledger, who, out=1)
+        new = State(state.sold, state.reserved, opened, ledger)
+        assert balanced(new)
+        return new, [("refund", who)]
+
+    raise ValueError(f"unknown event: {event!r}")

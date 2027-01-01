@@ -1,0 +1,57 @@
+from typing import NamedTuple, Optional, Tuple
+
+
+class Rec(NamedTuple):
+    pending: int = 0
+    paid: int = 0
+    tickets: int = 0
+    refunds: int = 0
+
+
+class State(NamedTuple):
+    holder: Optional[str]
+    records: Tuple[Tuple[str, Rec], ...]
+
+
+INIT = State(None, ())
+
+_EMPTY = Rec()
+
+
+def _get(records, person):
+    for k, rec in records:
+        if k == person:
+            return rec
+    return _EMPTY
+
+
+def _put(records, person, rec):
+    rest = tuple(item for item in records if item[0] != person)
+    return rest + ((person, rec),)
+
+
+def step(state, event):
+    kind, person = event
+    holder, records = state
+    rec = _get(records, person)
+
+    if kind == "request":
+        if holder is not None or rec.pending > 0:
+            return state, []
+        rec = rec._replace(pending=1)
+        return State(holder, _put(records, person, rec)), [("page", person)]
+
+    if kind == "payment":
+        if rec.pending == 0:
+            return state, []
+        rec = rec._replace(pending=0, paid=rec.paid + 1)
+        if holder is None:
+            rec = rec._replace(tickets=rec.tickets + 1)
+            return State(person, _put(records, person, rec)), [("ticket", person)]
+        rec = rec._replace(refunds=rec.refunds + 1)
+        return State(holder, _put(records, person, rec)), [("refund", person)]
+
+    if kind == "timeout":
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")

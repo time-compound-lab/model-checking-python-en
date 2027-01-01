@@ -1,0 +1,49 @@
+```python
+INIT = (None, None, frozenset(), ())
+# 状態 = (券の持ち主, 支払い待ちの人, 未使用の支払いページを持つ人の集合, 人ごとの記録)
+# 人ごとの記録 = ((人, 入金回数, 発券数, 返金数), ...)
+
+
+def _bump(ledger, p, paid=0, issued=0, refunded=0):
+    out = []
+    found = False
+    for q, a, b, c in ledger:
+        if q == p:
+            out.append((q, a + paid, b + issued, c + refunded))
+            found = True
+        else:
+            out.append((q, a, b, c))
+    if not found:
+        out.append((p, paid, issued, refunded))
+    return tuple(out)
+
+
+def step(state, event):
+    holder, pending, pages, ledger = state
+    kind, p = event
+
+    if kind == "申込":
+        if holder is None and pending is None and p not in pages:
+            return (holder, p, pages | {p}, ledger), [("案内", p)]
+        return state, []
+
+    if kind == "入金":
+        if p not in pages:
+            # 未使用のページがない入金は無視する（重複通知など）
+            return state, []
+        new_pages = pages - {p}
+        new_pending = None if pending == p else pending
+        if holder is None:
+            new_holder = p
+            new_ledger = _bump(ledger, p, paid=1, issued=1)
+            return (new_holder, new_pending, new_pages, new_ledger), [("発券", p)]
+        new_ledger = _bump(ledger, p, paid=1, refunded=1)
+        return (holder, new_pending, new_pages, new_ledger), [("返金", p)]
+
+    if kind == "時間切れ":
+        if pending == p:
+            return (holder, None, pages, ledger), []
+        return state, []
+
+    return state, []
+```

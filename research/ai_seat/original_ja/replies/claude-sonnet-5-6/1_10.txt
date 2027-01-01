@@ -1,0 +1,35 @@
+```python
+# state = (仮押さえ中の人, 券を持つ人, 返金を指示した人たち)
+# 人は None 以外の、ハッシュできる書き換えられない値とする
+#
+# 限界: 入金の知らせに支払いごとの番号がないため、同じ人が申し込み直した後に
+# 届いた古い知らせ(再送や遅延)は、新しい支払いと区別できない
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    holder, owner, refunded = state
+    kind, person = event
+
+    if kind == "申込":
+        if holder is None and owner is None:
+            # 新しい支払いが始まるので、返金の記録を消す
+            return (person, None, refunded - {person}), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        # 発券済み・返金済みの人への知らせは、再送とみなす
+        if person == owner or person in refunded:
+            return state, []
+        if person == holder:
+            return (None, person, refunded), [("発券", person)]
+        # 時間切れの後の入金など、席を渡せない場合は返金する
+        return (holder, owner, refunded | {person}), [("返金", person)]
+
+    if kind == "時間切れ":
+        if person == holder:
+            return (None, owner, refunded), []
+        return state, []
+
+    raise ValueError(f"未知の出来事です: {kind!r}")
+```

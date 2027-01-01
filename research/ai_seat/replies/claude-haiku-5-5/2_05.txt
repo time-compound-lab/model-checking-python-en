@@ -1,0 +1,52 @@
+from typing import Tuple
+
+INIT = (None, None, ())
+
+
+def _get(people, person):
+    for p, rec in people:
+        if p == person:
+            return rec
+    return (0, 0, 0, 0)
+
+
+def _put(people, person, rec):
+    if any(p == person for p, _ in people):
+        return tuple((p, rec if p == person else r) for p, r in people)
+    return people + ((person, rec),)
+
+
+def step(state, event):
+    hold, sold, people = state
+    kind, person = event
+    outstanding, paid, tickets, refunds = _get(people, person)
+    out = []
+
+    if kind == "request":
+        if hold is None and sold is None:
+            hold = person
+            outstanding += 1
+            out.append(("page", person))
+
+    elif kind == "timeout":
+        if hold == person:
+            hold = None
+
+    elif kind == "payment":
+        if outstanding > 0:
+            outstanding -= 1
+            paid += 1
+            if sold is None and (hold is None or hold == person):
+                sold = person
+                hold = None
+                tickets += 1
+                out.append(("ticket", person))
+            else:
+                refunds += 1
+                out.append(("refund", person))
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    people = _put(people, person, (outstanding, paid, tickets, refunds))
+    return (hold, sold, people), out

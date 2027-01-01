@@ -1,0 +1,71 @@
+```python
+INIT = (1, ())  # (倉庫にある数, ((注文番号, 状態), ...))
+
+# 倉庫の品物を押さえている状態
+HOLDING = frozenset({"請求中", "出荷依頼中", "中止依頼中"})
+
+
+def _get(orders, oid):
+    for k, v in orders:
+        if k == oid:
+            return v
+    return None
+
+
+def _set(orders, oid, status):
+    if any(k == oid for k, _ in orders):
+        return tuple((k, status if k == oid else v) for k, v in orders)
+    return orders + ((oid, status),)
+
+
+def _holders(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, oid = event
+    cur = _get(orders, oid)
+    out = []
+    new_stock = stock
+    new_status = None
+
+    if kind == "注文":
+        if cur is None:
+            if stock - _holders(orders) > 0:
+                new_status = "請求中"
+                out.append(("請求", oid))
+            else:
+                new_status = "断り済"
+                out.append(("断り", oid))
+
+    elif kind == "入金":
+        if cur == "請求中":
+            new_status = "出荷依頼中"
+            out.append(("出荷", oid))
+        elif cur in (None, "取消済", "断り済"):
+            new_status = "返金済"
+            out.append(("返金", oid))
+        # それ以外は払い済みの重複通知なので何もしない
+
+    elif kind == "取消":
+        if cur == "請求中":
+            new_status = "取消済"
+        elif cur == "出荷依頼中":
+            new_status = "中止依頼中"
+            out.append(("中止", oid))
+
+    elif kind == "出荷済":
+        if cur in ("出荷依頼中", "中止依頼中") and stock > 0:
+            new_status = "出荷済"
+            new_stock = stock - 1
+
+    elif kind == "中止済":
+        if cur == "中止依頼中":
+            new_status = "返金済"
+            out.append(("返金", oid))
+
+    if new_status is not None:
+        orders = _set(orders, oid, new_status)
+    return (new_stock, orders), out
+```

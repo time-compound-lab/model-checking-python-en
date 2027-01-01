@@ -1,0 +1,69 @@
+INIT = (1, ())
+
+BILLING = "billed"
+SHIPPING = "ship asked"
+CANCELING = "stop asked"
+REJECTED = "decline"
+CANCELLED = "canceled"
+DELIVERED = "shipped"
+REFUNDED = "refunded"
+
+HOLDING = (BILLING, SHIPPING, CANCELING)
+IN_FLIGHT = (SHIPPING, CANCELING)
+
+
+def _get(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _set(orders, n, st):
+    d = dict(orders)
+    d[n] = st
+    return tuple(d.items())
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    holders = sum(1 for _, s in orders if s in HOLDING)
+    in_flight = sum(1 for _, s in orders if s in IN_FLIGHT)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock - holders >= 1:
+            return (stock, _set(orders, n, BILLING)), [("bill", n)]
+        return (stock, _set(orders, n, REJECTED)), [("decline", n)]
+
+    if kind == "payment":
+        if cur == BILLING:
+            if in_flight < stock:
+                return (stock, _set(orders, n, SHIPPING)), [("ship", n)]
+            return (stock, _set(orders, n, REFUNDED)), [("refund", n)]
+        if cur in (CANCELLED, REJECTED):
+            return (stock, _set(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == BILLING:
+            return (stock, _set(orders, n, CANCELLED)), []
+        if cur == SHIPPING:
+            return (stock, _set(orders, n, CANCELING)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in IN_FLIGHT:
+            return (stock - 1, _set(orders, n, DELIVERED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur in IN_FLIGHT:
+            return (stock, _set(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    return state, []

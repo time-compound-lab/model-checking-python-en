@@ -1,0 +1,74 @@
+```python
+# state = (holder, orders)
+#   holder : 1 個の品物を押さえている(または受け取った)注文の番号。
+#            None なら、品物は倉庫にあって、誰のためにも押さえていない。
+#   orders : (番号, 状況) の組の frozenset
+#
+# 状況:
+#   "請求中"   支払いのページを見せた。未払い
+#   "取消済"   未払いのまま取り消された(あとで払われることがある)
+#   "断り"     注文を断った
+#   "出荷待ち" 払われて、倉庫に出荷を頼んだ
+#   "中止待ち" 倉庫に中止を頼んで、返事を待っている
+#   "出荷済"   品物が客に送り出された
+#   "返金済"   代金を返した(この注文はこれで終わり)
+
+INIT = (None, frozenset())
+
+
+def step(state, event):
+    holder, frozen = state
+    orders = dict(frozen)
+    kind, number = event
+    status = orders.get(number)
+    actions = []
+
+    if kind == "注文":
+        if status is None:
+            # 支払いの前には品物を押さえない。払わない客に、品物を止めさせないため。
+            if holder is None:
+                orders[number] = "請求中"
+                actions.append(("請求", number))
+            else:
+                orders[number] = "断り"
+                actions.append(("断り", number))
+
+    elif kind == "入金":
+        # ほかの状況での入金の知らせは、同じ知らせの再送なので無視する。
+        if status == "請求中" and holder is None:
+            holder = number
+            orders[number] = "出荷待ち"
+            actions.append(("出荷", number))
+        elif status in (None, "請求中", "取消済", "断り"):
+            # 先に払った客がいる、または取り消し済みなので、すぐに返す。
+            orders[number] = "返金済"
+            actions.append(("返金", number))
+
+    elif kind == "取消":
+        if status == "請求中":
+            orders[number] = "取消済"
+        elif status == "出荷待ち":
+            # もう送り出されているかもしれないので、返金は倉庫の返事を待つ。
+            orders[number] = "中止待ち"
+            actions.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていた場合("返金済")は、何もしない。
+        if status in ("出荷待ち", "中止待ち"):
+            orders[number] = "出荷済"
+
+    elif kind == "中止済":
+        if status in ("出荷待ち", "中止待ち"):
+            orders[number] = "返金済"
+            holder = None
+            actions.append(("返金", number))
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届いても、品物は送り出されたあと戻っている。
+        if status in ("出荷待ち", "中止待ち", "出荷済"):
+            orders[number] = "返金済"
+            holder = None
+            actions.append(("返金", number))
+
+    return (holder, frozenset(orders.items())), actions
+```

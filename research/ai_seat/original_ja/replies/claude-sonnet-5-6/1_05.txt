@@ -1,0 +1,32 @@
+```python
+# state = (支払い待ちの人, 券を持つ人, 返金を指示済みの人の集合)
+INIT = (None, None, frozenset())
+
+
+def step(state, event):
+    holder, owner, refunded = state
+    kind, person = event
+
+    if kind == "申込":
+        if holder is None and owner is None:
+            # 新しい支払いが始まるので、返金済みの記録から外す
+            return (person, None, refunded - {person}), [("案内", person)]
+
+    elif kind == "入金":
+        # 決済会社の知らせは重複して届くことがあるので、処理済みなら何もしない
+        if person == owner or person in refunded:
+            return state, []
+        if person == holder:
+            return (None, person, refunded), [("発券", person)]
+        # 時間切れの後など、席を確保していない人の入金は返金する
+        return (holder, owner, refunded | {person}), [("返金", person)]
+
+    elif kind == "時間切れ":
+        if person == holder:
+            return (None, owner, refunded), []
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return state, []
+```

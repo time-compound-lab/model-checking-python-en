@@ -1,0 +1,15 @@
+def reserve(me):
+    yield ("write", "X", me)
+
+    passed = yield ("read", "Y")
+    if passed:
+        return False
+
+    yield ("write", "Y", True)
+
+    x = yield ("read", "X")
+    if x == me:
+        yield ("write", "seat", me)
+        return True
+
+    return False

@@ -1,0 +1,12 @@
+```python
+def reserve(me):
+    # 席が空き（None）のときだけ、自分の名前に書き換える。
+    # 「換える」は途中に割り込まれないので、同時に来ても成功するのは一人だけ。
+    ok = yield ("換える", "席", None, me)
+    if ok:
+        return True
+
+    # 失敗した場合、既に自分が取っていれば True、ほかの人が取っていれば False。
+    holder = yield ("読む", "席")
+    return holder == me
+```

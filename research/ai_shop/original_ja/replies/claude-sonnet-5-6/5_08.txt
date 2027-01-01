@@ -1,0 +1,81 @@
+```python
+"""通販の注文を受けるしくみの中心（品物は 1 種類、在庫は 1 個）。
+
+state は (注文番号, 状況) の組を並べたタプル。
+
+状況と、品物を押さえているかどうか:
+    請求中  支払いのページを見せた。未払い                    押さえている
+    出荷中  入金済み。倉庫に出荷を頼んだ                      押さえている
+    中止中  入金済み。倉庫に中止を頼み、返事を待っている      押さえている
+    発送済  品物は客の側にある                                押さえている（倉庫に無い）
+    取消    払う前に取り消された                              押さえていない
+    断り    注文を受けなかった                                押さえていない
+    返金済  代金を返した                                      押さえていない
+"""
+
+INIT = ()
+
+_HOLDING = frozenset({"請求中", "出荷中", "中止中", "発送済"})
+
+
+def _status(state, number):
+    for n, status in state:
+        if n == number:
+            return status
+    return None
+
+
+def _set(state, number, status):
+    others = tuple((n, s) for n, s in state if n != number)
+    return others + ((number, status),)
+
+
+def _item_is_free(state):
+    return not any(status in _HOLDING for _, status in state)
+
+
+def step(state, event):
+    """出来事を 1 つ処理して、(新しい状態, 外への指示のリスト) を返す。"""
+    kind, number = event
+    status = _status(state, number)
+
+    if kind == "注文":
+        if status is None:
+            if _item_is_free(state):
+                return _set(state, number, "請求中"), [("請求", number)]
+            return _set(state, number, "断り"), [("断り", number)]
+
+    elif kind == "入金":
+        if status == "請求中":
+            return _set(state, number, "出荷中"), [("出荷", number)]
+        # 取消後の支払いや、請求していない注文への支払いは返す。
+        # それ以外の状況で届くのは、同じ知らせの再送なので無視する。
+        if status in (None, "取消", "断り"):
+            return _set(state, number, "返金済"), [("返金", number)]
+
+    elif kind == "取消":
+        if status == "請求中":
+            return _set(state, number, "取消"), []
+        if status == "出荷中":
+            # もう送り出されているかもしれないので、返事が来るまで返金しない。
+            return _set(state, number, "中止中"), [("中止", number)]
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていれば「返金済」なので、何もしない。
+        if status in ("出荷中", "中止中"):
+            return _set(state, number, "発送済"), []
+
+    elif kind == "中止済":
+        if status == "中止中":
+            return _set(state, number, "返金済"), [("返金", number)]
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある。
+        if status in ("出荷中", "中止中", "発送済"):
+            return _set(state, number, "返金済"), [("返金", number)]
+
+    else:
+        raise ValueError(f"知らない出来事です: {kind!r}")
+
+    return state, []
+```

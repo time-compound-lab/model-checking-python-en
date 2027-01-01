@@ -1,0 +1,56 @@
+```python
+MEMBERS = frozenset({"A", "B"})  # 会員
+
+# state = (借りている人 or None, 待ち行列のタプル, 今の周で貸し出し済みの人のタプル)
+INIT = (None, (), ())
+
+
+def _pick(queue, served):
+    """次に貸す人と、その周の貸し出し済みリストを返す。
+
+    1周の中では会員を先にする。全員が1回ずつ借りたら新しい周を始める。
+    これで、会員だけが何度も借り続けて一般の客が待ち続けることを防ぐ。
+    """
+    candidates = tuple(p for p in queue if p not in served)
+    if not candidates:
+        served = ()
+        candidates = queue
+    members = [p for p in candidates if p in MEMBERS]
+    generals = [p for p in candidates if p not in MEMBERS]
+    return (members or generals)[0], served
+
+
+def step(state, event):
+    holder, queue, served = state
+    kind, person = event
+    out = []
+
+    if kind == "申込":
+        if person == holder or person in queue:
+            return state, out
+        queue = queue + (person,)
+
+    elif kind == "取消":
+        if person not in queue:
+            return state, out
+        queue = tuple(p for p in queue if p != person)
+
+    elif kind == "返却":
+        if person != holder:
+            return state, out
+        holder = None
+        if not queue:
+            served = ()  # 待ちがいなければ周をリセット
+
+    else:
+        raise ValueError(f"不明なイベント: {kind}")
+
+    if holder is None and queue:
+        nxt, base = _pick(queue, served)
+        holder = nxt
+        queue = tuple(p for p in queue if p != nxt)
+        served = base + (nxt,)
+        out.append(("貸出", nxt))
+
+    return (holder, queue, served), out
+```

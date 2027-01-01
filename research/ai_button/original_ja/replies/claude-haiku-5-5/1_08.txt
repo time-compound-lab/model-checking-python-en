@@ -1,0 +1,17 @@
+```python
+def reserve(me):
+    yield ("書く", "申込者", me)
+
+    taken = yield ("読む", "取得済み")
+    if taken is not None:
+        return False
+
+    yield ("書く", "取得済み", True)
+
+    last = yield ("読む", "申込者")
+    if last != me:
+        return False
+
+    yield ("書く", "席", me)
+    return True
+```

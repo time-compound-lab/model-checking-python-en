@@ -1,0 +1,73 @@
+REQ = "billed"
+REJ = "decline"
+CANC = "cancel"
+PAID = "ship asked"
+STOP = "stop asked"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+
+INIT = (None, False, ())
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _put(orders, n, status):
+    if any(k == n for k, _ in orders):
+        return tuple((k, status if k == n else s) for k, s in orders)
+    return orders + ((n, status),)
+
+
+def step(state, event):
+    holder, out, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    def move(new_holder, new_out, status, actions):
+        new_state = (new_holder, new_out, _put(orders, n, status))
+        return new_state, list(actions)
+
+    def keep():
+        return state, []
+
+    if kind == "order":
+        if cur is not None:
+            return keep()
+        if holder is None and not out:
+            return move(n, out, REQ, [("bill", n)])
+        return move(holder, out, REJ, [("decline", n)])
+
+    if kind == "payment":
+        if cur == REQ:
+            return move(holder, out, PAID, [("ship", n)])
+        if cur in (CANC, REJ, None):
+            return move(holder, out, REFUNDED, [("refund", n)])
+        return keep()
+
+    if kind == "cancel":
+        if cur == REQ:
+            return move(None, out, CANC, [])
+        if cur == PAID:
+            return move(holder, out, STOP, [("stop", n)])
+        return keep()
+
+    if kind == "shipped":
+        if cur in (PAID, STOP):
+            return move(None, True, SHIPPED, [])
+        return keep()
+
+    if kind == "stopped":
+        if cur == STOP:
+            return move(None, False, REFUNDED, [("refund", n)])
+        return keep()
+
+    if kind == "returned":
+        if cur == SHIPPED and out:
+            return move(None, False, REFUNDED, [("refund", n)])
+        return keep()
+
+    raise ValueError(f"unknown event: {event!r}")

@@ -1,0 +1,36 @@
+```python
+MEMBERS = frozenset({"A", "B"})
+
+# 状態は (借りている人 または None, 待っている人のタプル（申込順）)
+INIT = (None, ())
+
+
+def step(state, event):
+    """状態と出来事から、(新しい状態, 外への指示のリスト) を返す。
+
+    その場に合わない出来事（二重の申込、待っていない人の取消、
+    借りていない人の返却）は無視する。
+    """
+    holder, waiting = state
+    kind, person = event
+
+    if kind == "申込":
+        if person != holder and person not in waiting:
+            waiting += (person,)
+    elif kind == "取消":
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"未知の出来事です: {kind!r}")
+
+    commands = []
+    if holder is None and waiting:
+        # 会員を優先し、同じ区分のなかでは申込順
+        holder = next((p for p in waiting if p in MEMBERS), waiting[0])
+        waiting = tuple(p for p in waiting if p != holder)
+        commands.append(("貸出", holder))
+
+    return (holder, waiting), commands
+```

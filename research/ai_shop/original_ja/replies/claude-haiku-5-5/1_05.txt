@@ -1,0 +1,66 @@
+```python
+# 状態: (倉庫で引き当て可能な在庫数, ((番号, 注文の状態), ...))
+# 注文の状態: "請求中", "出荷中", "中止中", "出荷済", "取消", "断り", "返金済"
+INIT = (1, ())
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _set(orders, n, s):
+    if _get(orders, n) is None:
+        return orders + ((n, s),)
+    return tuple((k, s if k == n else v) for k, v in orders)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock > 0:
+            # 在庫を 1 つ引き当てて、支払いを求める
+            return (stock - 1, _set(orders, n, "請求中")), [("請求", n)]
+        return (stock, _set(orders, n, "断り")), [("断り", n)]
+
+    if kind == "入金":
+        if cur == "請求中":
+            # 引き当て済みの注文だけ、代金が払われたら出荷を頼む
+            return (stock, _set(orders, n, "出荷中")), [("出荷", n)]
+        if cur in ("取消", "断り"):
+            # 取り消し後、または受付拒否後に払われた代金は返す
+            return (stock, _set(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if cur == "請求中":
+            # まだ払われていないので、引き当てた在庫を戻すだけ
+            return (stock + 1, _set(orders, n, "取消")), []
+        if cur == "出荷中":
+            # 出荷をやめるよう倉庫に頼み、結果を待つ
+            return (stock, _set(orders, n, "中止中")), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur == "出荷中":
+            return (stock, _set(orders, n, "出荷済")), []
+        if cur == "中止中":
+            # 中止が間に合わず送り出された。品物は戻らないので在庫は戻さず、代金は返す
+            return (stock, _set(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    if kind == "中止済":
+        if cur == "中止中":
+            # 出荷が止まったので在庫を戻し、代金を返す
+            return (stock + 1, _set(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    return state, []
+```

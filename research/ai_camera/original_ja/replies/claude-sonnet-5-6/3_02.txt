@@ -1,0 +1,46 @@
+```python
+MEMBERS = frozenset({"A", "B"})
+GENERAL = "C"
+MAX_MEMBER_LOANS = 2
+
+# (借りている人または None, 待っている人(申込順), 一般の客を待たせて会員に貸した回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, waiting, skipped = state
+    kind, person = event
+
+    if kind == "申込":
+        if person != holder and person not in waiting:
+            waiting = waiting + (person,)
+    elif kind == "取消":
+        if person in waiting:
+            waiting = tuple(p for p in waiting if p != person)
+            if person == GENERAL:
+                skipped = 0
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    commands = []
+    if holder is None and waiting:
+        holder = _choose(waiting, skipped)
+        waiting = tuple(p for p in waiting if p != holder)
+        if holder == GENERAL:
+            skipped = 0
+        elif GENERAL in waiting:
+            skipped += 1
+        commands.append(("貸出", holder))
+
+    return (holder, waiting, skipped), commands
+
+
+def _choose(waiting, skipped):
+    """次に貸し出す人を選ぶ。waiting は空でないこと。"""
+    if GENERAL in waiting and skipped >= MAX_MEMBER_LOANS:
+        return GENERAL
+    return next((p for p in waiting if p in MEMBERS), waiting[0])
+```

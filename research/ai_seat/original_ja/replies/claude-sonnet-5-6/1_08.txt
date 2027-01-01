@@ -1,0 +1,36 @@
+```python
+# state = (状況, 席を持つ人, 返金を指示した人の集合)
+# 状況: "空き" / "支払い待ち" / "販売済み"
+# 前提: 入金の知らせは同じものが何度も届くことがある。
+#       知らせに決済の番号がないので、人で重複を見分ける。
+
+INIT = ("空き", None, frozenset())
+
+
+def step(state, event):
+    status, holder, refunded = state
+    kind, person = event
+
+    if kind == "申込":
+        if status == "空き":
+            # 新しく案内するので、次の入金は新しい支払いとして扱う
+            return ("支払い待ち", person, refunded - {person}), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        if status == "支払い待ち" and person == holder:
+            return ("販売済み", person, refunded), [("発券", person)]
+        if status == "販売済み" and person == holder:
+            return state, []  # 同じ知らせの再送
+        if person in refunded:
+            return state, []  # 二重返金を防ぐ
+        # 時間切れ後の入金など、席を渡せない支払いは返金する
+        return (status, holder, refunded | {person}), [("返金", person)]
+
+    if kind == "時間切れ":
+        if status == "支払い待ち" and person == holder:
+            return ("空き", None, refunded), []
+        return state, []  # 支払い済みの人のタイマーなどは無視する
+
+    raise ValueError(f"不明なイベント: {kind}")
+```

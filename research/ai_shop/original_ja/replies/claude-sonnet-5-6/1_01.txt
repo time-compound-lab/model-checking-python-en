@@ -1,0 +1,68 @@
+```python
+INIT = ()  # ((番号, 状況), ...)
+
+STOCK = 1
+
+# 状況
+BILLED = "請求中"      # 入金待ち
+CLOSED = "不成立"      # 断った、または入金前に取り消された
+SHIPPING = "出荷中"    # 倉庫に出荷を頼んだ
+STOPPING = "中止中"    # 倉庫に中止を頼んだ
+SHIPPED = "出荷済"
+REFUNDED = "返金済"
+
+# 品物を押さえている状況
+HOLDING = (SHIPPING, STOPPING, SHIPPED)
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    sold_out = sum(s in HOLDING for s in orders.values()) >= STOCK
+
+    new_status = status
+    commands = []
+
+    if kind == "注文" and status is None:
+        if sold_out:
+            new_status = CLOSED
+            commands = [("断り", number)]
+        else:
+            # 品物は注文ではなく入金の順に確保する(未払いの注文に在庫をふさがせない)
+            new_status = BILLED
+            commands = [("請求", number)]
+
+    elif kind == "入金":
+        if status == BILLED:
+            if sold_out:
+                new_status = REFUNDED
+                commands = [("断り", number), ("返金", number)]
+            else:
+                new_status = SHIPPING
+                commands = [("出荷", number)]
+        elif status in (None, CLOSED):
+            new_status = REFUNDED
+            commands = [("返金", number)]
+
+    elif kind == "取消":
+        if status in (None, BILLED):
+            new_status = CLOSED
+        elif status == SHIPPING:
+            # 返金は、倉庫が中止できたと知らせてから
+            new_status = STOPPING
+            commands = [("中止", number)]
+
+    elif kind == "出荷済" and status in (SHIPPING, STOPPING):
+        # 中止が間に合わなければ取消は不成立とし、返金しない
+        new_status = SHIPPED
+
+    elif kind == "中止済" and status == STOPPING:
+        new_status = REFUNDED
+        commands = [("返金", number)]
+
+    if new_status != status:
+        orders[number] = new_status
+
+    return tuple(orders.items()), commands
+```

@@ -1,0 +1,67 @@
+INIT = (1, ())
+
+unpaid = "unpaid"
+ship_requested = "ship requested"
+canceling = "canceling"
+shipped = "shipped"
+canceled = "canceled"
+decline = "decline"
+
+reserve = {unpaid, ship_requested, canceling}
+asked_warehouse = {ship_requested, canceling}
+
+
+def step(state, event):
+    stock, items = state
+    orders = dict(items)
+    kind, no = event
+    cur = orders.get(no)
+    outs = []
+
+    def reserved_count():
+        return sum(1 for s in orders.values() if s in reserve)
+
+    def asked_count():
+        return sum(1 for s in orders.values() if s in asked_warehouse)
+
+    if kind == "order":
+        if cur is None:
+            if reserved_count() < stock:
+                orders[no] = unpaid
+                outs.append(("bill", no))
+            else:
+                orders[no] = decline
+                outs.append(("decline", no))
+
+    elif kind == "payment":
+        if cur == unpaid:
+            if asked_count() < stock:
+                orders[no] = ship_requested
+                outs.append(("ship", no))
+            else:
+                orders[no] = canceled
+                outs.append(("refund", no))
+        elif cur in (canceled, decline):
+            outs.append(("refund", no))
+
+    elif kind == "cancel":
+        if cur == unpaid:
+            orders[no] = canceled
+        elif cur == ship_requested:
+            orders[no] = canceling
+            outs.append(("stop", no))
+
+    elif kind == "stopped":
+        if cur == canceling:
+            orders[no] = canceled
+            outs.append(("refund", no))
+
+    elif kind == "shipped":
+        if cur in (ship_requested, canceling):
+            orders[no] = shipped
+            stock -= 1
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    return (stock, tuple(orders.items())), outs

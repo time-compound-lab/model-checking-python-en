@@ -1,0 +1,90 @@
+```python
+# 状態は (在庫数, 注文の組) だけで表す。どちらも書き換えられない値。
+#   在庫数: 倉庫にある品物の数（はじめは 1）
+#   注文の組: ((番号, 状態), ...) のタプル
+
+INIT = (1, ())
+
+# 注文の状態
+BILLING = "請求中"        # 品物を押さえている。代金は未払い
+SHIPPING = "出荷依頼中"   # 代金が払われ、出荷を頼んだ。倉庫の知らせ待ち
+CANCELING = "中止依頼中"  # 取消のため中止を頼んだ。倉庫の知らせ待ち
+REJECTED = "断り"         # 注文を受けなかった（終わり）
+CANCELLED = "取消済"      # 未払いのまま取り消した。押さえは解放済み
+DELIVERED = "出荷済"      # 品物を送り出した（終わり）
+REFUNDED = "返金済"       # 返金を指示した（終わり）
+
+# 押さえを持つ状態（在庫を他の注文に使えない）
+HOLDING = (BILLING, SHIPPING, CANCELING)
+# 倉庫の知らせを待っている状態（出荷を頼んだ後）
+IN_FLIGHT = (SHIPPING, CANCELING)
+
+
+def _get(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _set(orders, n, st):
+    d = dict(orders)  # 作業用の一時的な辞書。状態には残さない
+    d[n] = st
+    return tuple(d.items())
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    # 押さえている注文の数と、倉庫の知らせ待ちの数
+    holders = sum(1 for _, s in orders if s in HOLDING)
+    in_flight = sum(1 for _, s in orders if s in IN_FLIGHT)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        # 在庫のうち、ほかの注文に押さえられていない分があれば受ける
+        if stock - holders >= 1:
+            return (stock, _set(orders, n, BILLING)), [("請求", n)]
+        return (stock, _set(orders, n, REJECTED)), [("断り", n)]
+
+    if kind == "入金":
+        if cur == BILLING:
+            # 在庫を超えて出荷を頼まない
+            if in_flight < stock:
+                return (stock, _set(orders, n, SHIPPING)), [("出荷", n)]
+            # 通常は起こらない。出荷できないなら返金する
+            return (stock, _set(orders, n, REFUNDED)), [("返金", n)]
+        if cur in (CANCELLED, REJECTED):
+            # 取消後や断り後に払われた。品物は出さず返金する
+            return (stock, _set(orders, n, REFUNDED)), [("返金", n)]
+        # 同じ入金の再送、または処理済みの注文は無視する
+        return state, []
+
+    if kind == "取消":
+        if cur == BILLING:
+            # 未払いなら押さえを解放する。開いたままの支払いページで払われたら返金する
+            return (stock, _set(orders, n, CANCELLED)), []
+        if cur == SHIPPING:
+            # 払い済みなので、出荷をやめるよう倉庫に頼む
+            return (stock, _set(orders, n, CANCELING)), [("中止", n)]
+        # それ以外（出荷済、返金済など）は取消を受けない
+        return state, []
+
+    if kind == "出荷済":
+        if cur in IN_FLIGHT:
+            # 品物は出た。在庫が 1 減り、押さえも消える
+            return (stock - 1, _set(orders, n, DELIVERED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur in IN_FLIGHT:
+            # 出荷されなかった。押さえを解放して返金する
+            return (stock, _set(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    # 未知の出来事は無視する
+    return state, []
+```

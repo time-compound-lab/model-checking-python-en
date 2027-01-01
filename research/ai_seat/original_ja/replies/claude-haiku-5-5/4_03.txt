@@ -1,0 +1,50 @@
+```python
+from typing import FrozenSet, List, Optional, Tuple
+
+# state = (holder, timer, pages)
+#   holder: 券を渡した人。まだ渡していなければ None
+#   timer : 案内して時間切れを待っている人。いなければ None
+#   pages : 案内したが、まだ払われていない支払いページを持つ人の集合
+
+State = Tuple[Optional[str], Optional[str], FrozenSet[str]]
+Event = Tuple[str, str]
+Action = Tuple[str, str]
+
+INIT: State = (None, None, frozenset())
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Action]]:
+    holder, timer, pages = state
+    kind, person = event
+    out: List[Action] = []
+
+    if kind == "申込":
+        # 席が空いていて、待っている人もおらず、未使用の支払いページを持たない人だけ案内する
+        if holder is None and timer is None and person not in pages:
+            timer = person
+            pages = pages | {person}
+            out.append(("案内", person))
+
+    elif kind == "時間切れ":
+        # 待っている本人の時間切れだけを受け付ける。支払いページは残る（時間切れ後も使える）
+        if timer == person:
+            timer = None
+
+    elif kind == "入金":
+        # 未使用の支払いページがある場合だけ受け付ける。
+        # 同じ入金が再送されても、ページは 1 回目で消費されるので二重に扱わない。
+        if person in pages:
+            pages = pages - {person}
+            if timer == person:
+                timer = None
+            if holder is None:
+                holder = person
+                out.append(("発券", person))
+            else:
+                out.append(("返金", person))
+
+    else:
+        raise ValueError(f"未知のイベント: {kind}")
+
+    return (holder, timer, pages), out
+```

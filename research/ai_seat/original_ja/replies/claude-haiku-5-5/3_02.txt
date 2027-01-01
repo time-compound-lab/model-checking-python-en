@@ -1,0 +1,74 @@
+```python
+from typing import NamedTuple, Optional, Tuple, FrozenSet, List
+
+
+class State(NamedTuple):
+    seat: Optional[str]          # 券を発行した相手（席が売れていなければ None）
+    pending: Optional[str]       # 案内中の相手（いなければ None）
+    ledger: Tuple[Tuple[str, int, int, int], ...]  # (人, 払った数, 発券数, 返金数) の行
+    seen: FrozenSet[str]         # 処理済みの入金番号
+
+
+INIT = State(seat=None, pending=None, ledger=(), seen=frozenset())
+
+
+def _bump(ledger, who, dp=0, di=0, dr=0):
+    """ledger を書き換えず、該当の人の数だけ増やした新しい ledger を返す。"""
+    out = []
+    found = False
+    for p, paid, issued, refunded in ledger:
+        if p == who:
+            out.append((p, paid + dp, issued + di, refunded + dr))
+            found = True
+        else:
+            out.append((p, paid, issued, refunded))
+    if not found:
+        out.append((who, dp, di, dr))
+    return tuple(out)
+
+
+def step(state, event):
+    """(新しい状態, 外への指示のリスト) を返す。"""
+    kind = event[0]
+
+    if kind == "申込":
+        who = event[1]
+        if state.seat is None and state.pending is None:
+            return state._replace(pending=who), [("案内", who)]
+        return state, []
+
+    if kind == "時間切れ":
+        who = event[1]
+        if state.pending == who:
+            # 席を再び申込可能にする。案内済みのページは払えるまま。
+            return state._replace(pending=None), []
+        return state, []
+
+    if kind == "入金":
+        _, who, num = event
+
+        # 同じ番号の知らせは二度目以降なので無視する
+        if num in state.seen:
+            return state, []
+
+        seen = state.seen | {num}
+        ledger = _bump(state.ledger, who, dp=1)
+
+        if state.seat is None:
+            # まだ席が売れていないので、この人に券を渡す
+            ledger = _bump(ledger, who, di=1)
+            return (
+                State(seat=who, pending=None, ledger=ledger, seen=seen),
+                [("発券", who)],
+            )
+
+        # 席はすでに売れているので返金する
+        ledger = _bump(ledger, who, dr=1)
+        return (
+            State(seat=state.seat, pending=state.pending, ledger=ledger, seen=seen),
+            [("返金", who)],
+        )
+
+    # 知らないイベントは何もしない
+    return state, []
+```

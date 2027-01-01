@@ -1,0 +1,58 @@
+```python
+# 席が 1 つだけの予約システムの中心
+
+# 席の状態
+FREE = "空き"          # 誰にも予約されておらず、売れていない
+RESERVED = "予約中"    # 案内済みの人が支払いを待っている
+SOLD = "売約済"        # 券が 1 人に渡された
+
+# はじめの状態: (席の状態, 予約者または券の持ち主, 処理済みの入金番号のタプル)
+INIT = (FREE, None, ())
+
+
+def step(state, event):
+    seat, holder, seen = state
+    kind = event[0]
+
+    if kind == "申込":
+        person = event[1]
+        if seat == FREE:
+            # 席を空けたまま、この人を予約者にして支払いを案内する
+            return (RESERVED, person, seen), [("案内", person)]
+        # 予約中・売約済のときは何もしない
+        return state, []
+
+    if kind == "入金":
+        _, person, number = event
+
+        # 同じ番号の知らせが再び届いた場合は、何もしない
+        if number in seen:
+            return state, []
+        seen = seen + (number,)
+
+        # 1 回の支払いごとに、発券か返金のどちらか一方だけを必ず行う
+        if seat == SOLD:
+            # 席はもう売れているので返金する
+            return (SOLD, holder, seen), [("返金", person)]
+
+        if seat == RESERVED and holder == person:
+            # 予約者本人が払ったので、席の券を渡す
+            return (SOLD, person, seen), [("発券", person)]
+
+        if seat == FREE:
+            # 予約が切れたあとの支払いでも、席が空いていれば券を渡す
+            return (SOLD, person, seen), [("発券", person)]
+
+        # 別の人が予約中なので返金する
+        return (seat, holder, seen), [("返金", person)]
+
+    if kind == "時間切れ":
+        person = event[1]
+        if seat == RESERVED and holder == person:
+            # 予約を解除して席を空きに戻す
+            return (FREE, None, seen), []
+        # 予約者でない人、または予約が残っていない人の時間切れは無視する
+        return state, []
+
+    raise ValueError(f"未知のイベント: {event!r}")
+```

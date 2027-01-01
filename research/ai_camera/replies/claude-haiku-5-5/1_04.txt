@@ -1,0 +1,35 @@
+MEMBERS = ("A", "B")
+
+INIT = (None, ())
+
+
+def _dispatch(holder, queue):
+    if holder is not None or not queue:
+        return (holder, queue), []
+
+    members = [p for p in queue if p in MEMBERS]
+    chosen = members[0] if members else queue[0]
+    rest = tuple(p for p in queue if p != chosen)
+    return (chosen, rest), [("lend", chosen)]
+
+
+def step(state, event):
+    holder, queue = state
+    kind, person = event
+
+    if kind == "ask":
+        if person == holder or person in queue:
+            return state, []
+        queue = queue + (person,)
+
+    elif kind == "cancel":
+        queue = tuple(p for p in queue if p != person)
+
+    elif kind == "return":
+        if person == holder:
+            holder = None
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    return _dispatch(holder, queue)

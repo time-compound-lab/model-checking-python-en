@@ -1,0 +1,67 @@
+```python
+# 状態は (倉庫にある数, ((番号, 注文の状態), ...)) という、書き換えられない値だけで表す。
+
+INIT = (1, ())
+
+# 品物を押さえている注文の状態
+_HOLDING = ("請求中", "出荷依頼中", "中止依頼中")
+
+
+def _status(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _with_status(orders, num, status):
+    if _status(orders, num) is None:
+        return orders + ((num, status),)
+    return tuple((n, status if n == num else s) for n, s in orders)
+
+
+def _someone_holds(orders):
+    return any(s in _HOLDING for _, s in orders)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, num = event
+    cur = _status(orders, num)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock > 0 and not _someone_holds(orders):
+            return (stock, _with_status(orders, num, "請求中")), [("請求", num)]
+        return (stock, _with_status(orders, num, "断り済")), [("断り", num)]
+
+    if kind == "入金":
+        if cur == "請求中":
+            return (stock, _with_status(orders, num, "出荷依頼中")), [("出荷", num)]
+        # 出品していない注文・取消済・断り済の代金は返す（未知の注文も同様）
+        if cur in (None, "取消済", "断り済"):
+            return (stock, _with_status(orders, num, "返金済")), [("返金", num)]
+        return state, []  # 重複した入金
+
+    if kind == "取消":
+        if cur == "請求中":
+            # 押さえを解除する。開いたままの支払いページで払われたら返金する
+            return (stock, _with_status(orders, num, "取消済")), []
+        if cur == "出荷依頼中":
+            return (stock, _with_status(orders, num, "中止依頼中")), [("中止", num)]
+        return state, []
+
+    if kind == "出荷済":
+        # 中止依頼中に届いた場合は、中止より先に送り出されていた。客は品物を受け取る
+        if cur in ("出荷依頼中", "中止依頼中"):
+            return (0, _with_status(orders, num, "出荷済")), []
+        return state, []
+
+    if kind == "中止済":
+        if cur in ("出荷依頼中", "中止依頼中"):
+            return (stock, _with_status(orders, num, "返金済")), [("返金", num)]
+        return state, []
+
+    raise ValueError(f"未知のイベント: {event!r}")
+```

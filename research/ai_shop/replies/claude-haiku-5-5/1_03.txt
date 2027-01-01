@@ -1,0 +1,53 @@
+INIT = (1, ())
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _set(orders, n, s):
+    if _get(orders, n) is None:
+        return orders + ((n, s),)
+    return tuple((k, s if k == n else v) for k, v in orders)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock > 0:
+            return (stock - 1, _set(orders, n, "accepted")), [("bill", n)]
+        return (stock, _set(orders, n, "decline")), [("decline", n)]
+
+    if kind == "payment":
+        if cur == "accepted":
+            return (stock, _set(orders, n, "shipping")), [("ship", n)]
+        if cur == "canceled unpaid":
+            return (stock, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == "accepted":
+            return (stock + 1, _set(orders, n, "canceled unpaid")), []
+        if cur == "shipping":
+            return (stock, _set(orders, n, "canceling")), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in ("shipping", "canceling"):
+            return (stock, _set(orders, n, "shipped")), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == "canceling":
+            return (stock + 1, _set(orders, n, "refunded")), [("refund", n)]
+        return state, []
+
+    return state, []

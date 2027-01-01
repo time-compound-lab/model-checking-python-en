@@ -1,0 +1,30 @@
+INIT = ("free",)
+
+
+def step(state, event):
+    kind, person = event
+    state_ = state[0]
+
+    if state_ == "free":
+        if kind == "request":
+            return ("on hold", person), [("page", person)]
+        if kind == "payment":
+            return state, [("refund", person)]
+        return state, []
+
+    if state_ == "on hold":
+        owner = state[1]
+        if kind == "payment":
+            if person == owner:
+                return ("sold", owner), [("ticket", owner)]
+            return state, [("refund", person)]
+        if kind == "timeout" and person == owner:
+            return INIT, []
+        return state, []
+
+    if state_ == "sold":
+        if kind == "payment":
+            return state, [("refund", person)]
+        return state, []
+
+    return state, []

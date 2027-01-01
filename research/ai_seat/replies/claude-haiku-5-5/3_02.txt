@@ -1,0 +1,65 @@
+from typing import NamedTuple, Optional, Tuple, FrozenSet, List
+
+
+class State(NamedTuple):
+    seat: Optional[str]
+    pending: Optional[str]
+    ledger: Tuple[Tuple[str, int, int, int], ...]
+    seen: FrozenSet[str]
+
+
+INIT = State(seat=None, pending=None, ledger=(), seen=frozenset())
+
+
+def _bump(ledger, who, dp=0, di=0, dr=0):
+    out = []
+    found = False
+    for p, paid, issued, refunded in ledger:
+        if p == who:
+            out.append((p, paid + dp, issued + di, refunded + dr))
+            found = True
+        else:
+            out.append((p, paid, issued, refunded))
+    if not found:
+        out.append((who, dp, di, dr))
+    return tuple(out)
+
+
+def step(state, event):
+    kind = event[0]
+
+    if kind == "request":
+        who = event[1]
+        if state.seat is None and state.pending is None:
+            return state._replace(pending=who), [("page", who)]
+        return state, []
+
+    if kind == "timeout":
+        who = event[1]
+        if state.pending == who:
+            return state._replace(pending=None), []
+        return state, []
+
+    if kind == "payment":
+        _, who, num = event
+
+        if num in state.seen:
+            return state, []
+
+        seen = state.seen | {num}
+        ledger = _bump(state.ledger, who, dp=1)
+
+        if state.seat is None:
+            ledger = _bump(ledger, who, di=1)
+            return (
+                State(seat=who, pending=None, ledger=ledger, seen=seen),
+                [("ticket", who)],
+            )
+
+        ledger = _bump(ledger, who, dr=1)
+        return (
+            State(seat=state.seat, pending=state.pending, ledger=ledger, seen=seen),
+            [("refund", who)],
+        )
+
+    return state, []

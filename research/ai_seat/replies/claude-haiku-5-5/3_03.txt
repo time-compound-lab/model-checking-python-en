@@ -1,0 +1,47 @@
+from typing import NamedTuple, Optional, Tuple, List
+
+
+class State(NamedTuple):
+    owner: Optional[str]
+    waiting: Tuple[str, ...]
+    seen: Tuple[Tuple[str, str], ...]
+
+
+INIT = State(owner=None, waiting=(), seen=())
+
+
+def step(state: State, event) -> Tuple[State, List[tuple]]:
+    kind = event[0]
+
+    if kind == "request":
+        _, person = event
+        if state.owner is not None or person in state.waiting:
+            return state, []
+        new_state = state._replace(waiting=state.waiting + (person,))
+        return new_state, [("page", person)]
+
+    if kind == "timeout":
+        _, person = event
+        new_state = state._replace(
+            waiting=tuple(w for w in state.waiting if w != person)
+        )
+        return new_state, []
+
+    if kind == "payment":
+        _, person, number = event
+        key = (person, number)
+
+        if key in state.seen:
+            return state, []
+
+        waiting = tuple(w for w in state.waiting if w != person)
+        seen = state.seen + (key,)
+
+        if state.owner is None:
+            new_state = State(owner=person, waiting=waiting, seen=seen)
+            return new_state, [("ticket", person)]
+
+        new_state = State(owner=state.owner, waiting=waiting, seen=seen)
+        return new_state, [("refund", person)]
+
+    raise ValueError(f"unknown event: {event!r}")

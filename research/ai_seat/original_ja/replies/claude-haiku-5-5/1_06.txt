@@ -1,0 +1,32 @@
+```python
+INIT = ("空き",)
+
+
+def step(state, event):
+    イベント, 人 = event
+
+    if state[0] == "空き":
+        if イベント == "申込":
+            return ("支払待ち", 人), [("案内", 人)]
+        if イベント == "入金":
+            # 席を押さえていない人からの入金は返金する
+            return state, [("返金", 人)]
+        return state, []  # 時間切れ
+
+    if state[0] == "支払待ち":
+        保持者 = state[1]
+        if イベント == "入金":
+            if 人 == 保持者:
+                return ("発券済", 保持者), [("発券", 保持者)]
+            return state, [("返金", 人)]
+        if イベント == "時間切れ":
+            if 人 == 保持者:
+                return INIT, []
+            return state, []
+        return state, []  # 申込: 席はすでに保留中
+
+    # 発券済: 券は一度きりで、状態は二度と変わらない
+    if イベント == "入金":
+        return state, [("返金", 人)]
+    return state, []  # 申込・時間切れ
+```

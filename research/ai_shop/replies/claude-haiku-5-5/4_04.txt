@@ -1,0 +1,64 @@
+INIT = (True, ())
+
+HOLDING = frozenset({"billed", "ship asked", "stop asked"})
+
+
+def _get(orders, n):
+    for num, status in orders:
+        if num == n:
+            return status
+    return None
+
+
+def _put(orders, n, status):
+    if _get(orders, n) is None:
+        return orders + ((n, status),)
+    return tuple((num, status if num == n else s) for num, s in orders)
+
+
+def _someone_holds(orders):
+    return any(s in HOLDING for _, s in orders)
+
+
+def step(state, event):
+    in_warehouse, orders = state
+    kind, n = event
+    status = _get(orders, n)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if in_warehouse and not _someone_holds(orders):
+            return (in_warehouse, _put(orders, n, "billed")), [("bill", n)]
+        return (in_warehouse, _put(orders, n, "decline")), [("decline", n)]
+
+    if kind == "payment":
+        if status == "billed":
+            return (in_warehouse, _put(orders, n, "ship asked")), [("ship", n)]
+        if status in ("canceled", "decline"):
+            return (in_warehouse, _put(orders, n, "refund asked")), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if status == "billed":
+            return (in_warehouse, _put(orders, n, "canceled")), []
+        if status == "ship asked":
+            return (in_warehouse, _put(orders, n, "stop asked")), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if status in ("ship asked", "stop asked"):
+            return (False, _put(orders, n, "shipped")), []
+        return state, []
+
+    if kind == "stopped":
+        if status in ("stop asked", "ship asked"):
+            return (in_warehouse, _put(orders, n, "refund asked")), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if status == "shipped":
+            return (True, _put(orders, n, "refund asked")), [("refund", n)]
+        return state, []
+
+    return state, []

@@ -1,0 +1,41 @@
+MEMBERS = frozenset({"A", "B"})
+
+INIT = (None, ())
+
+
+def _pick_next(waiting):
+    for person in waiting:
+        if person in MEMBERS:
+            return person
+    return waiting[0]
+
+
+def _lend_if_free(holder, waiting):
+    if holder is None and waiting:
+        person = _pick_next(waiting)
+        rest = tuple(q for q in waiting if q != person)
+        return (person, rest), [("lend", person)]
+    return (holder, waiting), []
+
+
+def step(state, event):
+    holder, waiting = state
+    kind, person = event
+
+    if kind == "ask":
+        if person == holder or person in waiting:
+            return state, []
+        return _lend_if_free(holder, waiting + (person,))
+
+    if kind == "cancel":
+        if person in waiting:
+            new_waiting = tuple(q for q in waiting if q != person)
+            return (holder, new_waiting), []
+        return state, []
+
+    if kind == "return":
+        if person != holder:
+            return state, []
+        return _lend_if_free(None, waiting)
+
+    raise ValueError(f"unknown event: {event!r}")

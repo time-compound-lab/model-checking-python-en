@@ -1,0 +1,66 @@
+INIT = (True, ())
+
+UNPAID = "billed"
+SHIP_REQ = "ship requested"
+STOP_REQ = "stop requested"
+SHIPPED = "shipped"
+CANCELLED = "canceled"
+REJECTED = "declined"
+REFUND_REQ = "refund requested"
+
+
+def _get(orders, no):
+    for n, s in orders:
+        if n == no:
+            return s
+    return None
+
+
+def _set(orders, no, status):
+    if _get(orders, no) is None:
+        return orders + ((no, status),)
+    return tuple((n, status if n == no else s) for n, s in orders)
+
+
+def step(state, event):
+    free, orders = state
+    kind, no = event
+    cur = _get(orders, no)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if free:
+            return (False, _set(orders, no, UNPAID)), [("bill", no)]
+        return (free, _set(orders, no, REJECTED)), [("decline", no)]
+
+    if kind == "payment":
+        if cur == UNPAID:
+            return (free, _set(orders, no, SHIP_REQ)), [("ship", no)]
+        if cur in (CANCELLED, REJECTED):
+            return (free, _set(orders, no, REFUND_REQ)), [("refund", no)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == UNPAID:
+            return (True, _set(orders, no, CANCELLED)), []
+        if cur == SHIP_REQ:
+            return (free, _set(orders, no, STOP_REQ)), [("stop", no)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIP_REQ, STOP_REQ):
+            return (free, _set(orders, no, SHIPPED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == STOP_REQ:
+            return (True, _set(orders, no, REFUND_REQ)), [("refund", no)]
+        return state, []
+
+    if kind == "returned":
+        if cur == SHIPPED:
+            return (True, _set(orders, no, REFUND_REQ)), [("refund", no)]
+        return state, []
+
+    return state, []

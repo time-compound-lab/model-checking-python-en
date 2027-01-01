@@ -1,0 +1,74 @@
+```python
+"""品物が 1 個だけの通販の、注文受付の中心部。
+
+state は (注文番号, 状況) の組を並べたタプル。
+品物が空いているかどうかは、注文の状況から毎回求める(別々に持つと食い違うため)。
+"""
+
+# 注文の状況
+BILLED = "請求中"        # 支払いのページを見せた。未払い
+SHIPPING = "出荷待ち"    # 支払い済み。倉庫に出荷を頼んだ
+STOPPING = "中止待ち"    # 支払い済み。倉庫に中止を頼み、返事を待っている
+SHIPPED = "出荷済"       # 品物は客のもの
+LAPSED = "未払い取消"    # 払う前に取り消された。あとから払われることがある
+REFUNDED = "返金済"
+REFUSED = "断り済"
+
+# 品物を押さえている、または品物が倉庫に無い状況
+OCCUPYING = frozenset({BILLED, SHIPPING, STOPPING, SHIPPED})
+
+INIT = ()
+
+
+def step(state, event):
+    """state に event を適用し、(新しい state, 外への指示のリスト) を返す。"""
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    commands = []
+
+    def move(new_status, command=None):
+        orders[number] = new_status
+        if command is not None:
+            commands.append((command, number))
+
+    if kind == "注文":
+        if status is None:
+            if any(s in OCCUPYING for s in orders.values()):
+                move(REFUSED, "断り")
+            else:
+                move(BILLED, "請求")
+
+    elif kind == "入金":
+        # ほかの状況で届くのは同じ知らせの再送なので、何もしない
+        if status == BILLED:
+            move(SHIPPING, "出荷")
+        elif status == LAPSED:
+            move(REFUNDED, "返金")
+
+    elif kind == "取消":
+        if status == BILLED:
+            move(LAPSED)
+        elif status == SHIPPING:
+            # もう送り出されているかもしれないので、返金は返事を待つ
+            move(STOPPING, "中止")
+
+    elif kind == "出荷済":
+        # 中止が間に合わなかった場合も、客は品物を受け取るので返金しない
+        if status in (SHIPPING, STOPPING):
+            move(SHIPPED)
+
+    elif kind == "中止済":
+        if status in (SHIPPING, STOPPING):
+            move(REFUNDED, "返金")
+
+    elif kind == "返品":
+        # 返品の知らせが出荷済の知らせを追い越しても、同じように扱う
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            move(REFUNDED, "返金")
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return tuple(orders.items()), commands
+```

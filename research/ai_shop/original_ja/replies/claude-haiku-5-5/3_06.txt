@@ -1,0 +1,70 @@
+```python
+支払待ち = "支払待ち"
+出荷依頼 = "出荷依頼"
+中止依頼 = "中止依頼"
+配達済 = "配達済"
+返金済 = "返金済"
+返品済 = "返品済"
+取消済 = "取消済"
+断り済 = "断り済"
+
+# state = (倉庫にあって、どの注文にも押さえられていない在庫数, ((注文番号, 状態), ...))
+INIT = (1, ())
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _set(orders, n, s):
+    rest = [(k, v) for k, v in orders if k != n]
+    rest.append((n, s))
+    return tuple(sorted(rest, key=lambda p: p[0]))
+
+
+def step(state, event):
+    free, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if free >= 1:
+            return (free - 1, _set(orders, n, 支払待ち)), [("請求", n)]
+        return (free, _set(orders, n, 断り済)), [("断り", n)]
+
+    if kind == "入金":
+        if cur == 支払待ち:
+            return (free, _set(orders, n, 出荷依頼)), [("出荷", n)]
+        if cur in (取消済, 断り済):
+            return (free, _set(orders, n, 返金済)), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if cur == 支払待ち:
+            return (free + 1, _set(orders, n, 取消済)), []
+        if cur == 出荷依頼:
+            return (free, _set(orders, n, 中止依頼)), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (出荷依頼, 中止依頼):
+            return (free, _set(orders, n, 配達済)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == 中止依頼:
+            return (free + 1, _set(orders, n, 返金済)), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur == 配達済:
+            return (free + 1, _set(orders, n, 返品済)), [("返金", n)]
+        return state, []
+
+    return state, []
+```

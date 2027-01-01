@@ -1,0 +1,43 @@
+```python
+from typing import List, NamedTuple, Optional, Tuple
+
+
+class State(NamedTuple):
+    sold: Optional[str]      # 券を渡した人（まだなら None）
+    hold: Optional[str]      # 支払い待ちで席を押さえている人
+    pages: Tuple[str, ...]   # 未使用の支払いページ（案内 1 回につき 1 つ）
+
+
+INIT = State(sold=None, hold=None, pages=())
+
+
+def step(state: State, event: Tuple[str, str]) -> Tuple[State, List[Tuple[str, str]]]:
+    kind, person = event
+    sold, hold, pages = state
+
+    if kind == "申込":
+        if sold is None and hold is None:
+            return State(sold, person, pages + (person,)), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        # 未使用のページがない入金は、重複通知として無視する
+        if person not in pages:
+            return state, []
+        i = pages.index(person)
+        pages = pages[:i] + pages[i + 1:]
+
+        if sold is None:
+            # 席が空いていれば、支払った人に券を渡す（保留は解除）
+            return State(person, None, pages), [("発券", person)]
+        # 席が既に売れていれば返金する
+        return State(sold, hold, pages), [("返金", person)]
+
+    if kind == "時間切れ":
+        # 支払いページは使えるままにし、席の保留だけを解除する
+        if hold == person:
+            return State(sold, None, pages), []
+        return state, []
+
+    return state, []
+```

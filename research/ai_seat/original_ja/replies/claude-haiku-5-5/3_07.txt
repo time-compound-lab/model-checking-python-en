@@ -1,0 +1,49 @@
+```python
+from typing import FrozenSet, List, Optional, Tuple
+
+空席 = "空席"
+保留 = "保留"
+販売済 = "販売済"
+
+State = Tuple[str, Optional[str], FrozenSet[str]]  # (状態, 保持者, 処理済みの番号の集合)
+Action = Tuple[str, str]                           # (種類, 人)
+
+INIT: State = (空席, None, frozenset())
+
+
+def step(state: State, event: tuple) -> Tuple[State, List[Action]]:
+    status, holder, seen = state
+    kind = event[0]
+
+    if kind == "申込":
+        person = event[1]
+        if status == 空席:
+            return (保留, person, seen), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        _, person, number = event
+        # 同じ番号の知らせが再び届いた場合は、何もしない
+        if number in seen:
+            return state, []
+        seen = seen | {number}
+
+        # 販売済みなら、どの入金も返金する
+        if status == 販売済:
+            return (販売済, holder, seen), [("返金", person)]
+
+        # 空席、または保留の本人からの入金なら発券する
+        if status == 空席 or holder == person:
+            return (販売済, person, seen), [("発券", person)]
+
+        # 他の人が保留中の席への入金は返金する
+        return (保留, holder, seen), [("返金", person)]
+
+    if kind == "時間切れ":
+        person = event[1]
+        if status == 保留 and holder == person:
+            return (空席, None, seen), []
+        return state, []
+
+    raise ValueError(f"未知のイベント: {event!r}")
+```

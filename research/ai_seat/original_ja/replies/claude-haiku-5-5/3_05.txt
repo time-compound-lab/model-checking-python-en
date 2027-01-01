@@ -1,0 +1,32 @@
+```python
+INIT = (None, None, ())  # (売れた相手, 案内中の人, 処理済みの (人, 番号) の列)
+
+
+def step(state, event):
+    sold, holder, seen = state
+    kind = event[0]
+
+    if kind == "申込":
+        person = event[1]
+        if sold is None and holder is None:
+            return (sold, person, seen), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        person, number = event[1], event[2]
+        key = (person, number)
+        if key in seen:
+            return state, []
+        seen = seen + (key,)
+        if sold is None and holder == person:
+            return (person, None, seen), [("発券", person)]
+        return (sold, holder, seen), [("返金", person)]
+
+    if kind == "時間切れ":
+        person = event[1]
+        if holder == person:
+            return (sold, None, seen), []
+        return state, []
+
+    raise ValueError(f"未知の event です: {event!r}")
+```

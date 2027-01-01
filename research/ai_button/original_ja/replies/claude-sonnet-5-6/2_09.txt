@@ -1,0 +1,17 @@
+```python
+def reserve(me):
+    # 自分が最後の希望者であることを示す
+    yield ("書く", "希望", me)
+
+    # すでにだれかが席を取りに進んでいたら、あきらめる
+    if (yield ("読む", "締切")) is not None:
+        return False
+    yield ("書く", "締切", True)
+
+    # その間にほかの人が希望を書いていたら、あきらめる
+    if (yield ("読む", "希望")) != me:
+        return False
+
+    yield ("書く", "席", me)
+    return True
+```

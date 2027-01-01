@@ -1,0 +1,43 @@
+```python
+MEMBERS = ("A", "B")
+GUEST = "C"
+PEOPLE = MEMBERS + (GUEST,)
+LIMIT = 2  # 一般の客を待たせたまま会員に貸し出せる回数
+
+# (借りている人 or None, 待っている人(申込順), 客の待ち中に会員へ貸した回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, waiting, count = state
+    kind, person = event
+
+    if person not in PEOPLE:
+        return state, []
+
+    if kind == "申込" and person != holder and person not in waiting:
+        waiting += (person,)
+    elif kind == "取消" and person in waiting:
+        waiting = tuple(p for p in waiting if p != person)
+        if person == GUEST:
+            count = 0
+    elif kind == "返却" and person == holder:
+        holder = None
+    else:
+        return state, []
+
+    actions = []
+    if holder is None and waiting:
+        members = [p for p in waiting if p in MEMBERS]
+        if members and (GUEST not in waiting or count < LIMIT):
+            holder = members[0]
+            if GUEST in waiting:
+                count += 1
+        else:
+            holder = GUEST
+            count = 0
+        waiting = tuple(p for p in waiting if p != holder)
+        actions.append(("貸出", holder))
+
+    return (holder, waiting, count), actions
+```

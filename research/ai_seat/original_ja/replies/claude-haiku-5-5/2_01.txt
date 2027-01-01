@@ -1,0 +1,26 @@
+```python
+INIT = (None, frozenset())
+
+
+def step(state, event):
+    holder, offers = state
+    kind, person = event
+
+    if kind == "申込":
+        if holder is not None:
+            return state, []
+        return (holder, offers | {person}), [("案内", person)]
+
+    if kind == "入金":
+        if person not in offers:
+            return state, []
+        offers = offers - {person}
+        if holder is None:
+            return (person, offers), [("発券", person)]
+        return (holder, offers), [("返金", person)]
+
+    if kind == "時間切れ":
+        return state, []
+
+    raise ValueError(f"未知のイベント: {kind!r}")
+```

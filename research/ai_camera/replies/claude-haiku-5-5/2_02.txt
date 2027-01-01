@@ -1,0 +1,54 @@
+from typing import Optional, Tuple, List
+
+INIT: Tuple[Optional[str], Tuple[str, ...], Tuple[str, ...], int] = (None, (), (), 0)
+
+MEMBERS = frozenset({"A", "B"})
+GUESTS = frozenset({"C"})
+MAX_MEMBER_STREAK = 2
+
+
+def _grant_next(holder, members, guests, streak):
+    if holder is not None or (not members and not guests):
+        return (holder, members, guests, streak), []
+
+    if members and (not guests or streak < MAX_MEMBER_STREAK):
+        person = members[0]
+        members = members[1:]
+        streak = streak + 1 if guests else 0
+    else:
+        person = guests[0]
+        guests = guests[1:]
+        streak = 0
+
+    return (person, members, guests, streak), [("lend", person)]
+
+
+def step(state, event):
+    holder, members, guests, streak = state
+    kind, person = event
+
+    if kind == "ask":
+        if person == holder or person in members or person in guests:
+            return state, []
+        if person in MEMBERS:
+            members = members + (person,)
+        else:
+            guests = guests + (person,)
+
+    elif kind == "cancel":
+        if person in members:
+            members = tuple(p for p in members if p != person)
+        elif person in guests:
+            guests = tuple(p for p in guests if p != person)
+        else:
+            return state, []
+
+    elif kind == "return":
+        if person != holder:
+            return state, []
+        holder = None
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    return _grant_next(holder, members, guests, streak)

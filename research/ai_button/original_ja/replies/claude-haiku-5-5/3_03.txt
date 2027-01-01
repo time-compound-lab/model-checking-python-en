@@ -1,0 +1,13 @@
+```python
+def reserve(me):
+    current = yield ("読む", "席")
+    if current is not None:
+        return False
+
+    # 席が None のときだけ me に書き換える。途中で割り込まれないので、
+    # 同時に押しても、書き換えに成功するのは一人だけ。
+    ok = yield ("換える", "席", None, me)
+    if ok:
+        return True
+    return False
+```

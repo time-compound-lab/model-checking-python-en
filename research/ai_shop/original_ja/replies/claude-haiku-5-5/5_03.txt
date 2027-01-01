@@ -1,0 +1,97 @@
+```python
+# 状態: (倉庫に残っている数, ((注文番号, 注文の状態), ...))
+# 状態はタプルと文字列だけで作る。書き換えはせず、新しい状態を作って返す。
+
+INIT = (1, ())
+
+# 注文の状態
+AWAIT = "請求中"         # 支払いのページを見せ、品物を押さえている
+PAID = "出荷依頼中"       # 払われ、出荷を頼んだ。倉庫の知らせ待ち
+CANCELING = "中止依頼中"  # 客が取り消し、中止を頼んだ。倉庫の知らせ待ち
+CLOSED = "不成立"         # 断った、または払われる前に取り消した
+REFUNDED = "返金済"       # 払われたが、品物は渡さず返金した
+SHIPPED = "出荷済"        # 品物を渡した
+RETURNED = "返品済"       # 品物が返ってきて、返金した
+
+# 品物を押さえている状態
+HOLDING = (AWAIT, PAID, CANCELING)
+
+
+def _status(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _put(orders, num, status):
+    out = []
+    found = False
+    for n, s in orders:
+        if n == num:
+            out.append((n, status))
+            found = True
+        else:
+            out.append((n, s))
+    if not found:
+        out.append((num, status))
+    return tuple(out)
+
+
+def _holds(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, num = event
+    cur = _status(orders, num)
+
+    def move(new_stock, new_status, out):
+        return (new_stock, _put(orders, num, new_status)), out
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock - _holds(orders) > 0:
+            return move(stock, AWAIT, [("請求", num)])
+        return move(stock, CLOSED, [("断り", num)])
+
+    if kind == "入金":
+        if cur is None or cur == CLOSED:
+            # 取り消した、断った、または注文を知らない客からの入金は返金する
+            return move(stock, REFUNDED, [("返金", num)])
+        if cur == AWAIT:
+            return move(stock, PAID, [("出荷", num)])
+        # 二重の入金など。何もしない
+        return state, []
+
+    if kind == "取消":
+        if cur == AWAIT:
+            return move(stock, CLOSED, [])
+        if cur == PAID:
+            # 倉庫の知らせが届くまで返金はしない
+            return move(stock, CANCELING, [("中止", num)])
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (PAID, CANCELING):
+            return move(stock - 1, SHIPPED, [])
+        # 返品済の注文に遅れて届いた出荷済は、返品で相殺済みなので何もしない
+        return state, []
+
+    if kind == "中止済":
+        if cur == CANCELING:
+            return move(stock, REFUNDED, [("返金", num)])
+        return state, []
+
+    if kind == "返品":
+        if cur == SHIPPED:
+            return move(stock + 1, RETURNED, [("返金", num)])
+        if cur in (PAID, CANCELING):
+            # 出荷済の知らせより先に返品が届いた。出荷と返品は相殺されるので在庫は変えない
+            return move(stock, RETURNED, [("返金", num)])
+        return state, []
+
+    raise ValueError(f"未知の知らせ: {kind!r}")
+```

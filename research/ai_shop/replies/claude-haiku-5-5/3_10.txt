@@ -1,0 +1,75 @@
+from typing import FrozenSet, List, Tuple
+
+AWAITING_PAYMENT = "billed"
+CANCELED = "canceled"
+REJECTED = "declined"
+SHIP_REQUESTED = "ship requested"
+STOP_REQUESTED = "stop requested"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+
+HOLDING = frozenset({AWAITING_PAYMENT, SHIP_REQUESTED, STOP_REQUESTED})
+
+State = Tuple[int, FrozenSet[Tuple[int, str]]]
+
+INIT: State = (1, frozenset())
+
+
+def _status(orders: FrozenSet[Tuple[int, str]], num: int):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _with(orders: FrozenSet[Tuple[int, str]], num: int, status: str):
+    rest = frozenset(p for p in orders if p[0] != num)
+    return rest | {(num, status)}
+
+
+def _holds(orders: FrozenSet[Tuple[int, str]]) -> int:
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state: State, event: Tuple[str, int]) -> Tuple[State, List[Tuple[str, int]]]:
+    shelf, orders = state
+    kind, num = event
+    cur = _status(orders, num)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if shelf - _holds(orders) >= 1:
+            return (shelf, _with(orders, num, AWAITING_PAYMENT)), [("bill", num)]
+        return (shelf, _with(orders, num, REJECTED)), [("decline", num)]
+
+    if kind == "payment":
+        if cur is None or cur in (CANCELED, REJECTED):
+            return (shelf, _with(orders, num, REFUNDED)), [("refund", num)]
+        if cur == AWAITING_PAYMENT:
+            return (shelf, _with(orders, num, SHIP_REQUESTED)), [("ship", num)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == AWAITING_PAYMENT:
+            return (shelf, _with(orders, num, CANCELED)), []
+        if cur == SHIP_REQUESTED:
+            return (shelf, _with(orders, num, STOP_REQUESTED)), [("stop", num)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIP_REQUESTED, STOP_REQUESTED):
+            return (shelf - 1, _with(orders, num, SHIPPED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == STOP_REQUESTED:
+            return (shelf, _with(orders, num, REFUNDED)), [("refund", num)]
+        return state, []
+
+    if kind == "returned":
+        if cur == SHIPPED:
+            return (shelf + 1, _with(orders, num, REFUNDED)), [("refund", num)]
+        return state, []
+
+    return state, []

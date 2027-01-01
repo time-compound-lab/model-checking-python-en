@@ -1,0 +1,23 @@
+```python
+import uuid
+
+
+def reserve(me):
+    # 同じ名前で同時に押されても区別できるように、押すたびに一意な札を作る
+    token = (me, uuid.uuid4().hex)
+
+    # 先に「自分が来た」と書く(後から来た人に上書きされる)
+    yield ("書く", "受付", token)
+
+    # すでにだれかが扉を閉めていたら、あきらめる
+    if (yield ("読む", "扉")) is not None:
+        return False
+    yield ("書く", "扉", True)
+
+    # 受付が自分のままでなければ、競合があったのであきらめる
+    if (yield ("読む", "受付")) != token:
+        return False
+
+    yield ("書く", "席", me)
+    return True
+```

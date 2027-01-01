@@ -1,0 +1,32 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    my_flag = f"旗:{me}"
+    other_flag = f"旗:{other}"
+
+    # 入りたいことを知らせ、順番を相手に譲る（Peterson のアルゴリズム）
+    yield ("書く", my_flag, True)
+    yield ("書く", "番", other)
+
+    # 相手も入りたがっていて、かつ順番が相手なら待つ
+    while True:
+        their_flag = yield ("読む", other_flag)
+        if not their_flag:
+            break
+        turn = yield ("読む", "番")
+        if turn != other:
+            break
+
+    # --- 重要区間（ここは一度に一人だけ） ---
+    seat = yield ("読む", "席")
+    if seat is None:
+        yield ("書く", "席", me)
+        got = True
+    else:
+        got = False
+    # --- 重要区間ここまで ---
+
+    # 入り終わったことを知らせる
+    yield ("書く", my_flag, False)
+    return got
+```

@@ -1,0 +1,25 @@
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    my_flag = "flag_" + me
+    other_flag = "flag_" + other
+
+    yield ("write", my_flag, True)
+    yield ("write", "turn", other)
+
+    while True:
+        their_flag = yield ("read", other_flag)
+        if not their_flag:
+            break
+        turn = yield ("read", "turn")
+        if turn != other:
+            break
+
+    seat = yield ("read", "seat")
+    if seat is None:
+        yield ("write", "seat", me)
+        got = True
+    else:
+        got = False
+
+    yield ("write", my_flag, False)
+    return got

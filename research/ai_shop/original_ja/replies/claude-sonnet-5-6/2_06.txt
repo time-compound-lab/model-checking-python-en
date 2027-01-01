@@ -1,0 +1,61 @@
+```python
+# state は (番号, 状況) の組を並べたタプル。
+#
+# 状況：
+#   "請求中"   支払いのページを見せた（未入金。品物はまだ押さえない）
+#   "取消済"   未入金のまま取り消された（あとで入金されることがある）
+#   "断り"     注文を断った
+#   "出荷中"   入金され、倉庫に出荷を頼んだ
+#   "中止中"   倉庫に中止を頼んだ（結果の知らせ待ち）
+#   "出荷済"   品物を送り出した
+#   "返金済"   代金を返した
+#
+# 品物は、支払いのページを見せた時点ではなく、入金された時点で押さえる。
+# 払わない客が、品物を押さえ続けないようにするため。
+
+INIT = ()
+
+# この状況の注文があるあいだ、品物は空いていない
+_HOLDING = ("出荷中", "中止中", "出荷済")
+
+
+def _set(state, number, status):
+    """number の状況を status にした、新しい state を返す。"""
+    if any(n == number for n, _ in state):
+        return tuple((n, status if n == number else s) for n, s in state)
+    return state + ((number, status),)
+
+
+def step(state, event):
+    kind, number = event
+    status = dict(state).get(number)
+    available = not any(s in _HOLDING for _, s in state)
+
+    if kind == "注文" and status is None:
+        if available:
+            return _set(state, number, "請求中"), [("請求", number)]
+        return _set(state, number, "断り"), [("断り", number)]
+
+    if kind == "入金" and status in ("請求中", "取消済"):
+        # 取消のあとの入金や、ほかの客が先に払った場合は、すぐに返す
+        if status == "請求中" and available:
+            return _set(state, number, "出荷中"), [("出荷", number)]
+        return _set(state, number, "返金済"), [("返金", number)]
+
+    if kind == "取消":
+        if status == "請求中":
+            return _set(state, number, "取消済"), []
+        if status == "出荷中":
+            # もう送り出されているかもしれないので、返金は知らせを待つ
+            return _set(state, number, "中止中"), [("中止", number)]
+
+    if kind == "出荷済" and status in ("出荷中", "中止中"):
+        # 中止が間に合わなかった場合も、客は品物を受け取るので返金しない
+        return _set(state, number, "出荷済"), []
+
+    if kind == "中止済" and status in ("出荷中", "中止中"):
+        return _set(state, number, "返金済"), [("返金", number)]
+
+    # 重複した知らせや、いまの状況では意味のない event は無視する
+    return state, []
+```

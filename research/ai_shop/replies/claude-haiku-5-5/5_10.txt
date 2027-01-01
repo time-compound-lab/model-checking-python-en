@@ -1,0 +1,75 @@
+INIT = (None, ())
+
+PAYMENT_WAIT = "billed"
+CANCELLED = "canceled"
+REJECTED = "decline"
+SHIP_REQUESTED = "ship asked"
+CANCEL_REQUESTED = "stop asked"
+SHIPPED = "shipped"
+RETURNED_WAIT = "returned, awaiting shipped notice"
+REFUNDED = "refunded"
+
+
+def _status_of(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _set_status(orders, num, status):
+    if _status_of(orders, num) is None:
+        return orders + ((num, status),)
+    return tuple((n, status if n == num else s) for n, s in orders)
+
+
+def _release(holder, num):
+    return None if holder == num else holder
+
+
+def step(state, event):
+    holder, orders = state
+    kind, num = event
+    status = _status_of(orders, num)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if holder is None:
+            return (num, _set_status(orders, num, PAYMENT_WAIT)), [("bill", num)]
+        return (holder, _set_status(orders, num, REJECTED)), [("decline", num)]
+
+    if kind == "payment":
+        if status == PAYMENT_WAIT:
+            return (holder, _set_status(orders, num, SHIP_REQUESTED)), [("ship", num)]
+        if status in (None, REJECTED, CANCELLED):
+            return (holder, _set_status(orders, num, REFUNDED)), [("refund", num)]
+        return state, []
+
+    if kind == "cancel":
+        if status == PAYMENT_WAIT:
+            return (_release(holder, num), _set_status(orders, num, CANCELLED)), []
+        if status == SHIP_REQUESTED:
+            return (holder, _set_status(orders, num, CANCEL_REQUESTED)), [("stop", num)]
+        return state, []
+
+    if kind == "shipped":
+        if status in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            return (holder, _set_status(orders, num, SHIPPED)), []
+        if status == RETURNED_WAIT:
+            return (holder, _set_status(orders, num, REFUNDED)), []
+        return state, []
+
+    if kind == "stopped":
+        if status == CANCEL_REQUESTED:
+            return (_release(holder, num), _set_status(orders, num, REFUNDED)), [("refund", num)]
+        return state, []
+
+    if kind == "returned":
+        if status == SHIPPED:
+            return (_release(holder, num), _set_status(orders, num, REFUNDED)), [("refund", num)]
+        if status in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            return (_release(holder, num), _set_status(orders, num, RETURNED_WAIT)), [("refund", num)]
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")

@@ -1,0 +1,68 @@
+REQUESTED = "billed"
+CANCELLED = "canceled"
+REJECTED = "declined"
+SHIPPING = "ship asked"
+STOPPING = "stop asked"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+
+HOLDING = frozenset({REQUESTED, SHIPPING, STOPPING})
+
+INIT = (1, ())
+
+
+def _get(orders, n):
+    for oid, st in orders:
+        if oid == n:
+            return st
+    return None
+
+
+def _with(orders, n, st):
+    return tuple((oid, st if oid == n else s) for oid, s in orders)
+
+
+def _held(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock - _held(orders) > 0:
+            return (stock, orders + ((n, REQUESTED),)), [("bill", n)]
+        return (stock, orders + ((n, REJECTED),)), [("decline", n)]
+
+    if cur is None:
+        return state, []
+
+    if kind == "payment":
+        if cur == REQUESTED:
+            return (stock, _with(orders, n, SHIPPING)), [("ship", n)]
+        if cur in (CANCELLED, REJECTED):
+            return (stock, _with(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == REQUESTED:
+            return (stock, _with(orders, n, CANCELLED)), []
+        if cur == SHIPPING:
+            return (stock, _with(orders, n, STOPPING)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIPPING, STOPPING):
+            return (stock - 1, _with(orders, n, SHIPPED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur in (SHIPPING, STOPPING):
+            return (stock, _with(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    return state, []

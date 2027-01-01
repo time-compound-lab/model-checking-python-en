@@ -1,0 +1,82 @@
+from typing import Tuple, List
+
+State = Tuple[int, Tuple[Tuple[int, str], ...]]
+Event = Tuple[str, int]
+Command = Tuple[str, int]
+
+REQUESTED = "billed"
+REJECTED = "declined"
+CANCELLED = "canceled"
+SHIPPING = "shipping"
+CANCELLING = "stopping"
+DELIVERED = "shipped"
+RETURNED_EARLY = "return came first"
+REFUNDED = "refunded"
+
+HOLDING = frozenset({REQUESTED, SHIPPING, CANCELLING, RETURNED_EARLY})
+
+INIT: State = (1, ())
+
+
+def _find(orders, no):
+    for k, s in orders:
+        if k == no:
+            return s
+    return None
+
+
+def _with(orders, no, status):
+    rest = tuple(p for p in orders if p[0] != no)
+    return rest + ((no, status),)
+
+
+def _holds(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Command]]:
+    shelf, orders = state
+    kind, no = event
+    cur = _find(orders, no)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if shelf - _holds(orders) >= 1:
+            return (shelf, _with(orders, no, REQUESTED)), [("bill", no)]
+        return (shelf, _with(orders, no, REJECTED)), [("decline", no)]
+
+    if kind == "payment":
+        if cur == REQUESTED:
+            return (shelf, _with(orders, no, SHIPPING)), [("ship", no)]
+        if cur == CANCELLED:
+            return (shelf, _with(orders, no, REFUNDED)), [("refund", no)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == REQUESTED:
+            return (shelf, _with(orders, no, CANCELLED)), []
+        if cur == SHIPPING:
+            return (shelf, _with(orders, no, CANCELLING)), [("stop", no)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIPPING, CANCELLING):
+            return (shelf - 1, _with(orders, no, DELIVERED)), []
+        if cur == RETURNED_EARLY:
+            return (shelf, _with(orders, no, REFUNDED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == CANCELLING:
+            return (shelf, _with(orders, no, REFUNDED)), [("refund", no)]
+        return state, []
+
+    if kind == "returned":
+        if cur == DELIVERED:
+            return (shelf + 1, _with(orders, no, REFUNDED)), [("refund", no)]
+        if cur in (SHIPPING, CANCELLING):
+            return (shelf, _with(orders, no, RETURNED_EARLY)), [("refund", no)]
+        return state, []
+
+    return state, []

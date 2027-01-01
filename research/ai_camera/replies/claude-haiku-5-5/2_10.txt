@@ -1,0 +1,51 @@
+MEMBERS = ("A", "B")
+GENERAL = ("C",)
+
+INIT = (None, (), (), 0)
+
+
+def _dispatch(holder, members_q, general_q, streak):
+    if holder is not None:
+        return (holder, members_q, general_q, streak), []
+
+    if members_q and (not general_q or streak < 2):
+        p = members_q[0]
+        members_q = members_q[1:]
+        streak = streak + 1 if general_q else 0
+        return (p, members_q, general_q, streak), [("lend", p)]
+
+    if general_q:
+        p = general_q[0]
+        general_q = general_q[1:]
+        return (p, members_q, general_q, 0), [("lend", p)]
+
+    return (None, members_q, general_q, streak), []
+
+
+def step(state, event):
+    holder, members_q, general_q, streak = state
+    kind, person = event
+
+    if person not in MEMBERS and person not in GENERAL:
+        raise ValueError(f"unknown person: {person}")
+
+    if kind == "ask":
+        if person == holder or person in members_q or person in general_q:
+            return state, []
+        if person in MEMBERS:
+            members_q = members_q + (person,)
+        else:
+            general_q = general_q + (person,)
+        return _dispatch(holder, members_q, general_q, streak)
+
+    if kind == "cancel":
+        members_q = tuple(p for p in members_q if p != person)
+        general_q = tuple(p for p in general_q if p != person)
+        return (holder, members_q, general_q, streak), []
+
+    if kind == "return":
+        if person != holder:
+            return state, []
+        return _dispatch(None, members_q, general_q, streak)
+
+    raise ValueError(f"unknown event: {kind}")

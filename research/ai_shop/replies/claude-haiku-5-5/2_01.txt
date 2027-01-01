@@ -1,0 +1,67 @@
+INIT = (1, ())
+
+HOLDING = frozenset({"billed", "ship asked", "stop asked"})
+
+
+def _get(orders, oid):
+    for k, v in orders:
+        if k == oid:
+            return v
+    return None
+
+
+def _set(orders, oid, status):
+    if any(k == oid for k, _ in orders):
+        return tuple((k, status if k == oid else v) for k, v in orders)
+    return orders + ((oid, status),)
+
+
+def _holders(orders):
+    return sum(1 for _, s in orders if s in HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, oid = event
+    cur = _get(orders, oid)
+    out = []
+    new_stock = stock
+    new_status = None
+
+    if kind == "order":
+        if cur is None:
+            if stock - _holders(orders) > 0:
+                new_status = "billed"
+                out.append(("bill", oid))
+            else:
+                new_status = "declined"
+                out.append(("decline", oid))
+
+    elif kind == "payment":
+        if cur == "billed":
+            new_status = "ship asked"
+            out.append(("ship", oid))
+        elif cur in (None, "canceled", "declined"):
+            new_status = "refunded"
+            out.append(("refund", oid))
+
+    elif kind == "cancel":
+        if cur == "billed":
+            new_status = "canceled"
+        elif cur == "ship asked":
+            new_status = "stop asked"
+            out.append(("stop", oid))
+
+    elif kind == "shipped":
+        if cur in ("ship asked", "stop asked") and stock > 0:
+            new_status = "shipped"
+            new_stock = stock - 1
+
+    elif kind == "stopped":
+        if cur == "stop asked":
+            new_status = "refunded"
+            out.append(("refund", oid))
+
+    if new_status is not None:
+        orders = _set(orders, oid, new_status)
+    return (new_stock, orders), out

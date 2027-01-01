@@ -1,0 +1,72 @@
+```python
+# 注文ごとの状況
+BILLED = "請求中"      # 支払いのページを見せた。品物を押さえている
+CLOSED = "未払い終了"  # 断った、または支払い前に取り消した
+SHIPPING = "出荷待ち"  # 代金を受け取り、出荷を頼んだ
+STOPPING = "中止待ち"  # 出荷の中止を頼み、倉庫の返事を待っている
+SHIPPED = "出荷済"     # 品物は客の側にある
+REFUNDED = "返金済"    # 代金を返した
+
+# この状況の注文がある間は、品物を新しい注文に回せない
+OCCUPYING = (BILLED, SHIPPING, STOPPING, SHIPPED)
+
+# state は (番号, 状況) のタプル
+INIT = ()
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    new_status = status
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if any(s in OCCUPYING for s in orders.values()):
+                new_status = CLOSED
+                commands.append(("断り", number))
+            else:
+                new_status = BILLED
+                commands.append(("請求", number))
+
+    elif kind == "入金":
+        if status == BILLED:
+            new_status = SHIPPING
+            commands.append(("出荷", number))
+        elif status in (None, CLOSED):
+            new_status = REFUNDED
+            commands.append(("返金", number))
+        # それ以外は、同じ知らせの再送なので何もしない
+
+    elif kind == "取消":
+        if status == BILLED:
+            new_status = CLOSED
+        elif status == SHIPPING:
+            # もう送り出されているかもしれないので、返事が来るまで返金しない
+            new_status = STOPPING
+            commands.append(("中止", number))
+
+    elif kind == "出荷済":
+        if status in (SHIPPING, STOPPING):
+            new_status = SHIPPED
+
+    elif kind == "中止済":
+        if status in (SHIPPING, STOPPING):
+            new_status = REFUNDED
+            commands.append(("返金", number))
+
+    elif kind == "返品":
+        # 返品の知らせが、出荷済の知らせより先に届くこともある
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            new_status = REFUNDED
+            commands.append(("返金", number))
+
+    else:
+        raise ValueError(f"不明なイベント: {kind!r}")
+
+    if new_status != status:
+        orders[number] = new_status
+
+    return tuple(orders.items()), commands
+```

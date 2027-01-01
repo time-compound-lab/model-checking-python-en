@@ -1,0 +1,53 @@
+INIT = frozenset()
+
+_ITEM_TAKEN = ("billed", "shipping", "stopping", "shipped")
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    commands = []
+
+    if kind == "order":
+        if status is None:
+            if any(s in _ITEM_TAKEN for s in orders.values()):
+                orders[number] = "ended unpaid"
+                commands.append(("decline", number))
+            else:
+                orders[number] = "billed"
+                commands.append(("bill", number))
+
+    elif kind == "payment":
+        if status == "billed":
+            orders[number] = "shipping"
+            commands.append(("ship", number))
+        elif status == "ended unpaid":
+            orders[number] = "refunded"
+            commands.append(("refund", number))
+
+    elif kind == "cancel":
+        if status == "billed":
+            orders[number] = "ended unpaid"
+        elif status == "shipping":
+            orders[number] = "stopping"
+            commands.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in ("shipping", "stopping"):
+            orders[number] = "shipped"
+
+    elif kind == "stopped":
+        if status == "stopping":
+            orders[number] = "refunded"
+            commands.append(("refund", number))
+
+    elif kind == "returned":
+        if status in ("shipping", "stopping", "shipped"):
+            orders[number] = "refunded"
+            commands.append(("refund", number))
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return frozenset(orders.items()), commands

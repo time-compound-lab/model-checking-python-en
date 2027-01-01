@@ -1,0 +1,70 @@
+from typing import FrozenSet, List, Tuple
+
+AWAITING = "billed"
+CANCELLED = "canceled"
+SHIP_REQUESTED = "ship asked"
+CANCEL_REQUESTED = "stop asked"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+REJECTED = "declined"
+
+HOLDING = frozenset({AWAITING, SHIP_REQUESTED, CANCEL_REQUESTED})
+
+INIT: Tuple[int, FrozenSet[Tuple[str, str]]] = (1, frozenset())
+
+
+def _status_of(orders, n):
+    for oid, st in orders:
+        if oid == n:
+            return st
+    return None
+
+
+def _with(orders, n, st):
+    rest = frozenset(p for p in orders if p[0] != n)
+    return rest | frozenset({(n, st)})
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _status_of(orders, n)
+    holders = sum(1 for _, st in orders if st in HOLDING)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock - holders > 0:
+            return (stock, _with(orders, n, AWAITING)), [("bill", n)]
+        return (stock, _with(orders, n, REJECTED)), [("decline", n)]
+
+    if kind == "payment":
+        if cur is None or cur in (CANCELLED, REJECTED):
+            return (stock, _with(orders, n, REFUNDED)), [("refund", n)]
+        if cur == AWAITING:
+            return (stock, _with(orders, n, SHIP_REQUESTED)), [("ship", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == AWAITING:
+            return (stock, _with(orders, n, CANCELLED)), []
+        if cur == SHIP_REQUESTED:
+            return (stock, _with(orders, n, CANCEL_REQUESTED)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            return (stock - 1, _with(orders, n, SHIPPED)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == CANCEL_REQUESTED:
+            return (stock, _with(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if cur == SHIPPED:
+            return (stock + 1, _with(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    return state, []

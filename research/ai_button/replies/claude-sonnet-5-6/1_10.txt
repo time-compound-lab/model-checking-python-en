@@ -1,0 +1,17 @@
+import uuid
+
+
+def reserve(me):
+    token = (me, uuid.uuid4().hex)
+
+    yield ("write", "accepted", token)
+
+    if (yield ("read", "door")) is not None:
+        return False
+    yield ("write", "door", True)
+
+    if (yield ("read", "accepted")) != token:
+        return False
+
+    yield ("write", "seat", me)
+    return True

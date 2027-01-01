@@ -1,0 +1,65 @@
+MEMBERS = frozenset({"A", "B"})
+MAX_MEMBER_STREAK = 2
+
+INIT = (None, (), (), 0)
+
+
+def _is_waiting(state, person):
+    _, members_q, general_q, _ = state
+    return person in members_q or person in general_q
+
+
+def _enqueue(state, person):
+    holder, members_q, general_q, streak = state
+    if person in MEMBERS:
+        members_q = members_q + (person,)
+    else:
+        general_q = general_q + (person,)
+    return (holder, members_q, general_q, streak)
+
+
+def _dispatch(state):
+    holder, members_q, general_q, streak = state
+
+    if holder is not None or (not members_q and not general_q):
+        return state, []
+
+    if members_q and (not general_q or streak < MAX_MEMBER_STREAK):
+        person = members_q[0]
+        members_q = members_q[1:]
+        streak = streak + 1 if general_q else 0
+    else:
+        person = general_q[0]
+        general_q = general_q[1:]
+        streak = 0
+
+    new_state = (person, members_q, general_q, streak)
+    return new_state, [("lend", person)]
+
+
+def step(state, event):
+    kind, person = event
+    holder, members_q, general_q, streak = state
+
+    if kind == "ask":
+        if person == holder or _is_waiting(state, person):
+            return state, []
+        return _dispatch(_enqueue(state, person))
+
+    if kind == "cancel":
+        if not _is_waiting(state, person):
+            return state, []
+        new_state = (
+            holder,
+            tuple(p for p in members_q if p != person),
+            tuple(p for p in general_q if p != person),
+            streak,
+        )
+        return _dispatch(new_state)
+
+    if kind == "return":
+        if person != holder:
+            return state, []
+        return _dispatch((None, members_q, general_q, streak))
+
+    raise ValueError(f"unknown event: {event!r}")

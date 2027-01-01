@@ -1,0 +1,74 @@
+```python
+INIT = (1, ())  # (倉庫にある数, ((番号, 状態), ...))
+
+未払い = "未払い"
+出荷依頼 = "出荷依頼"
+取消中 = "取消中"
+出荷済 = "出荷済"
+取消済 = "取消済"
+断り = "断り"
+
+# 倉庫の在庫を押さえている状態（受けた注文のうち、まだ決着していないもの）
+抑え = {未払い, 出荷依頼, 取消中}
+# 倉庫に出荷を頼んであり、まだ結果が届いていない状態
+倉庫へ依頼中 = {出荷依頼, 取消中}
+
+
+def step(state, event):
+    stock, items = state
+    orders = dict(items)
+    kind, no = event
+    cur = orders.get(no)
+    outs = []
+
+    def 抑え数():
+        return sum(1 for s in orders.values() if s in 抑え)
+
+    def 依頼中数():
+        return sum(1 for s in orders.values() if s in 倉庫へ依頼中)
+
+    if kind == "注文":
+        if cur is None:
+            if 抑え数() < stock:
+                orders[no] = 未払い
+                outs.append(("請求", no))
+            else:
+                orders[no] = 断り
+                outs.append(("断り", no))
+
+    elif kind == "入金":
+        if cur == 未払い:
+            if 依頼中数() < stock:
+                orders[no] = 出荷依頼
+                outs.append(("出荷", no))
+            else:
+                # 受付時に在庫を確保しているので、通常ここには来ない
+                orders[no] = 取消済
+                outs.append(("返金", no))
+        elif cur in (取消済, 断り):
+            # 取り消した後、または断った後に払われた代金は返す
+            outs.append(("返金", no))
+
+    elif kind == "取消":
+        if cur == 未払い:
+            orders[no] = 取消済
+        elif cur == 出荷依頼:
+            orders[no] = 取消中
+            outs.append(("中止", no))
+
+    elif kind == "中止済":
+        if cur == 取消中:
+            orders[no] = 取消済
+            outs.append(("返金", no))
+
+    elif kind == "出荷済":
+        if cur in (出荷依頼, 取消中):
+            # 取消中に出荷されてしまった場合は取消できなかったものとして扱う
+            orders[no] = 出荷済
+            stock -= 1
+
+    else:
+        raise ValueError(f"未知のイベント: {kind}")
+
+    return (stock, tuple(orders.items())), outs
+```

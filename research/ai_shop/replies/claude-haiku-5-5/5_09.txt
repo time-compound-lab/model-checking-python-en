@@ -1,0 +1,92 @@
+INIT = (1, ())
+
+pay_pending = "awaiting payment"
+canceled = "canceled"
+declined = "declined"
+ship_requested = "ship requested"
+stop_requested = "stop requested"
+return_came_first = "return came first"
+shipped = "shipped"
+refund_requested = "refund requested"
+
+reserving = (pay_pending, ship_requested, stop_requested, return_came_first)
+
+
+def _get(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _put(orders, n, st):
+    if _get(orders, n) is None:
+        return orders + ((n, st),)
+    return tuple((num, st if num == n else s) for num, s in orders)
+
+
+def _holds(orders):
+    return sum(1 for _, s in orders if s in reserving)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+    free = stock - _holds(orders)
+
+    new_stock = stock
+    new_cur = cur
+    out = []
+
+    if kind == "order":
+        if cur is None:
+            if free > 0:
+                new_cur = pay_pending
+                out.append(("bill", n))
+            else:
+                new_cur = declined
+                out.append(("decline", n))
+
+    elif kind == "payment":
+        if cur == pay_pending:
+            new_cur = ship_requested
+            out.append(("ship", n))
+        elif cur in (canceled, declined):
+            new_cur = refund_requested
+            out.append(("refund", n))
+
+    elif kind == "cancel":
+        if cur == pay_pending:
+            new_cur = canceled
+        elif cur == ship_requested:
+            new_cur = stop_requested
+            out.append(("stop", n))
+
+    elif kind == "shipped":
+        if cur in (ship_requested, stop_requested):
+            new_stock = stock - 1
+            new_cur = shipped
+        elif cur == return_came_first:
+            new_cur = refund_requested
+            out.append(("refund", n))
+
+    elif kind == "stopped":
+        if cur in (ship_requested, stop_requested):
+            new_cur = refund_requested
+            out.append(("refund", n))
+
+    elif kind == "returned":
+        if cur in (ship_requested, stop_requested):
+            new_cur = return_came_first
+        elif cur == shipped:
+            new_stock = stock + 1
+            new_cur = refund_requested
+            out.append(("refund", n))
+
+    if new_cur is not None and new_cur != cur:
+        new_orders = _put(orders, n, new_cur)
+    else:
+        new_orders = orders
+
+    return (new_stock, new_orders), out

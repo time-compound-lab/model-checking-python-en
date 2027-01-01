@@ -1,0 +1,62 @@
+```python
+"""1 台のカメラの貸出窓口
+
+注意：仕様 3 と仕様 4 は、そのままでは両立しません。
+    C が待っているあいだに、A と B が「借りる → 相手が申し込む → 返す」を
+    交互に繰り返すと、返却のたびに会員が待っているため、仕様 3 を守る限り
+    C はいつまでも借りられません。
+そこで、このコードは仕様 3 に例外を設けています。
+    C が会員に MAX_SKIPS 回続けて先を越されたら、次は C に貸し出します。
+    仕様 3 を絶対に優先する場合は、この仕様のままでは 4 を満たせません。
+
+仕様 4 は、借りた人がいつかは返すことを前提にしています。
+"""
+
+MEMBERS = ("A", "B")
+MAX_SKIPS = 2  # C が待っているあいだに、会員を先にしてよい回数
+
+# (借りている人 or None, 申込順の待ち行列, C が先を越された回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    """新しい状態と、外への指示のリストを返す。
+
+    当てはまらない操作（二重の申込、待っていない人の取消、
+    借りていない人の返却）は無視する。
+    """
+    holder, waiting, skips = state
+    kind, person = event
+
+    if kind == "申込":
+        if person != holder and person not in waiting:
+            waiting += (person,)
+    elif kind == "取消":
+        if person in waiting:
+            waiting = tuple(p for p in waiting if p != person)
+            if person not in MEMBERS:
+                skips = 0
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"未知のイベントです: {kind!r}")
+
+    commands = []
+    if holder is None and waiting:
+        members = [p for p in waiting if p in MEMBERS]
+        guests = [p for p in waiting if p not in MEMBERS]
+
+        if members and not (guests and skips >= MAX_SKIPS):
+            holder = members[0]
+            if guests:
+                skips += 1
+        else:
+            holder = guests[0]
+            skips = 0
+
+        waiting = tuple(p for p in waiting if p != holder)
+        commands.append(("貸出", holder))
+
+    return (holder, waiting, skips), commands
+```

@@ -1,0 +1,61 @@
+FREE = ("free",)
+GONE = ("absent",)
+INIT = (FREE, ())
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, number = event
+    table = dict(orders)
+    status = table.get(number)
+    actions = []
+
+    if kind == "order":
+        if status is None:
+            if shelf == FREE:
+                shelf = ("reserved", number)
+                status = "billed"
+                actions.append(("bill", number))
+            else:
+                status = "ended unpaid"
+                actions.append(("decline", number))
+
+    elif kind == "payment":
+        if status == "billed":
+            status = "shipping"
+            actions.append(("ship", number))
+        elif status in (None, "ended unpaid"):
+            status = "refunded"
+            actions.append(("refund", number))
+
+    elif kind == "cancel":
+        if status == "billed":
+            shelf = FREE
+            status = "ended unpaid"
+        elif status == "shipping":
+            status = "stopping"
+            actions.append(("stop", number))
+        elif status is None:
+            status = "ended unpaid"
+
+    elif kind == "shipped":
+        if status in ("shipping", "stopping"):
+            shelf = GONE
+            status = "shipped"
+
+    elif kind == "stopped":
+        if status == "stopping":
+            shelf = FREE
+            status = "refunded"
+            actions.append(("refund", number))
+
+    elif kind == "returned":
+        if status in ("shipping", "stopping", "shipped"):
+            shelf = FREE
+            status = "refunded"
+            actions.append(("refund", number))
+
+    if status is not None:
+        table[number] = status
+
+    return (shelf, tuple(table.items())), actions

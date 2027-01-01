@@ -1,0 +1,32 @@
+from typing import FrozenSet, List, Optional, Tuple
+
+State = Tuple[Optional[str], FrozenSet[str], FrozenSet[Tuple[str, str]]]
+
+INIT: State = (None, frozenset(), frozenset())
+
+
+def step(state: State, event: tuple) -> Tuple[State, List[tuple]]:
+    seat, waiting, paid = state
+    kind = event[0]
+
+    if kind == "request":
+        _, person = event
+        if seat is not None or person in waiting:
+            return state, []
+        return (seat, waiting | {person}, paid), [("page", person)]
+
+    if kind == "payment":
+        _, person, number = event
+        if (person, number) in paid:
+            return state, []
+        new_paid = paid | {(person, number)}
+        new_waiting = waiting - {person}
+        if seat is None:
+            return (person, new_waiting, new_paid), [("ticket", person)]
+        return (seat, new_waiting, new_paid), [("refund", person)]
+
+    if kind == "timeout":
+        _, person = event
+        return (seat, waiting - {person}, paid), []
+
+    raise ValueError(f"unknown event: {event!r}")

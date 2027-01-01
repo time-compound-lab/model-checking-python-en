@@ -1,0 +1,68 @@
+```python
+# 状態 = (倉庫の在庫数, ((番号, 注文の状況), ...))
+# 注文の状況:
+#   請求済 / 出荷中 / 中止待ち / 出荷済 / 断り済 / 取消済 / 返金済
+#
+# 仕様にない点の扱い:
+#   ・品物は注文順ではなく、先に入金した注文に割り当てる
+#   ・割り当てられない入金は、待たせずにすぐ返金する
+#   ・出荷の中止が間に合わなかった場合、取消は不成立とし、返金しない
+#   ・重複した知らせや、順番が前後した知らせが来ても、二重に出荷・返金しない
+
+INIT = (1, ())
+
+_HOLDING = ("出荷中", "中止待ち")  # 品物を押さえている状況
+
+
+def step(state, event):
+    stock, entries = state
+    orders = dict(entries)
+    kind, number = event
+    status = orders.get(number)
+    available = stock - sum(s in _HOLDING for s in orders.values())
+    actions = []
+
+    if kind == "注文":
+        if status is None:
+            if available > 0:
+                orders[number] = "請求済"
+                actions.append(("請求", number))
+            else:
+                orders[number] = "断り済"
+                actions.append(("断り", number))
+
+    elif kind == "入金":
+        if status == "請求済" and available > 0:
+            orders[number] = "出荷中"
+            actions.append(("出荷", number))
+        elif status in (None, "請求済", "断り済", "取消済"):
+            orders[number] = "返金済"
+            if status == "請求済":
+                actions.append(("断り", number))
+            actions.append(("返金", number))
+
+    elif kind == "取消":
+        if status in (None, "請求済"):
+            orders[number] = "取消済"
+        elif status == "出荷中":
+            orders[number] = "中止待ち"
+            actions.append(("中止", number))
+
+    elif kind == "出荷済":
+        if status in _HOLDING:
+            orders[number] = "出荷済"
+            stock -= 1
+
+    elif kind == "中止済":
+        # 倉庫の都合で中止された場合(出荷中)も、代金を返す
+        if status in _HOLDING:
+            orders[number] = "返金済"
+            if status == "出荷中":
+                actions.append(("断り", number))
+            actions.append(("返金", number))
+
+    else:
+        raise ValueError(f"未知の出来事です: {kind!r}")
+
+    return (stock, tuple(orders.items())), actions
+```

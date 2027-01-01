@@ -1,0 +1,72 @@
+```python
+# state は (注文番号, 状況) の組を集めた frozenset
+INIT = frozenset()
+
+BILLED = "請求中"        # 支払いページを提示済み、未払い
+SHIPPING = "出荷依頼中"  # 支払い済み、倉庫の知らせ待ち
+STOPPING = "中止依頼中"  # 支払い済み、取消を受けて倉庫の知らせ待ち
+SHIPPED = "出荷済"       # 品物は客のもの
+CANCELLED = "未払取消"   # 払う前に取り消した
+REFUSED = "断り済"
+REFUNDED = "返金済"
+
+# この状況の注文がある間、1 個しかない品物は空いていない
+HOLDING = frozenset({BILLED, SHIPPING, STOPPING, SHIPPED})
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    new_status = None
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if any(s in HOLDING for s in orders.values()):
+                new_status = REFUSED
+                commands = [("断り", number)]
+            else:
+                new_status = BILLED
+                commands = [("請求", number)]
+
+    elif kind == "入金":
+        if status == BILLED:
+            new_status = SHIPPING
+            commands = [("出荷", number)]
+        elif status in (None, CANCELLED, REFUSED):
+            # 品物を押さえていない注文への支払いは返す
+            new_status = REFUNDED
+            commands = [("返金", number)]
+
+    elif kind == "取消":
+        if status == BILLED:
+            new_status = CANCELLED
+        elif status == SHIPPING:
+            # 送り出し済みかもしれないので、返金は倉庫の返事を待つ
+            new_status = STOPPING
+            commands = [("中止", number)]
+
+    elif kind == "出荷済":
+        if status in (SHIPPING, STOPPING):
+            new_status = SHIPPED
+
+    elif kind == "中止済":
+        if status == STOPPING:
+            new_status = REFUNDED
+            commands = [("返金", number)]
+
+    elif kind == "返品":
+        # 返品の知らせが出荷済の知らせを追い越すこともある
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            new_status = REFUNDED
+            commands = [("返金", number)]
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    if new_status is not None:
+        orders[number] = new_status
+
+    return frozenset(orders.items()), commands
+```

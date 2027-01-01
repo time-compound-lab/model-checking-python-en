@@ -1,0 +1,22 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    my_flag = "希望:" + me
+    other_flag = "希望:" + other
+
+    # 先に自分の希望を示してから、相手の希望を確認する
+    yield ("書く", my_flag, True)
+
+    if (yield ("読む", other_flag)):
+        # 競合したら譲る(二人とも譲った場合は、席は空いたままになる)
+        yield ("書く", my_flag, False)
+        return False
+
+    # ここから旗を下ろすまで、相手は席に触れない
+    won = (yield ("読む", "席")) is None
+    if won:
+        yield ("書く", "席", me)
+
+    yield ("書く", my_flag, False)
+    return won
+```

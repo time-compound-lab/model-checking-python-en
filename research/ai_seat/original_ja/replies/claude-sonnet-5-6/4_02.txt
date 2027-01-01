@@ -1,0 +1,40 @@
+```python
+# state = (券を持つ人, 時間切れ待ちの人, 案内した人の集合, 入金した人の集合)
+#
+# 案内は一人につき一度だけにする。そのため支払いも一人につき最大 1 回になり、
+# 同じ人から 2 回目に届く入金の知らせは、すべて再送とみなせる。
+INIT = (None, None, frozenset(), frozenset())
+
+
+def step(state, event):
+    holder, waiting, guided, paid = state
+    kind, person = event
+    actions = []
+
+    if kind == "申込":
+        # 案内済みで未払いの人は、前のページをそのまま使える
+        if holder is None and waiting is None and person not in guided:
+            waiting = person
+            guided = guided | {person}
+            actions.append(("案内", person))
+
+    elif kind == "入金":
+        if person not in paid:
+            paid = paid | {person}
+            if holder is None:
+                # 時間切れ後の支払いでも、席が空いていれば先に払った人に渡す
+                holder = person
+                waiting = None
+                actions.append(("発券", person))
+            else:
+                actions.append(("返金", person))
+
+    elif kind == "時間切れ":
+        if waiting == person:
+            waiting = None
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return (holder, waiting, guided, paid), actions
+```

@@ -1,0 +1,72 @@
+INIT = (1, ())
+
+billed = "billed"
+ship_requested = "ship requested"
+stop_requested = "stop requested"
+shipped = "shipped"
+canceled = "canceled"
+declined = "declined"
+refunded = "refunded"
+
+reserving = {billed, ship_requested, stop_requested}
+
+
+def _get(orders, no):
+    for n, s in orders:
+        if n == no:
+            return s
+    return None
+
+
+def _set(orders, no, status):
+    if _get(orders, no) is None:
+        return orders + ((no, status),)
+    return tuple((n, status) if n == no else (n, s) for n, s in orders)
+
+
+def _reserved_count(orders):
+    return sum(1 for _, s in orders if s in reserving)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, no = event
+    cur = _get(orders, no)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if stock - _reserved_count(orders) > 0:
+            return (stock, _set(orders, no, billed)), [("bill", no)]
+        return (stock, _set(orders, no, declined)), [("decline", no)]
+
+    if kind == "payment":
+        if cur == billed:
+            return (stock, _set(orders, no, ship_requested)), [("ship", no)]
+        if cur in (None, canceled, declined):
+            return (stock, _set(orders, no, refunded)), [("refund", no)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == billed:
+            return (stock, _set(orders, no, canceled)), []
+        if cur == ship_requested:
+            return (stock, _set(orders, no, stop_requested)), [("stop", no)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (ship_requested, stop_requested):
+            return (stock - 1, _set(orders, no, shipped)), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == stop_requested:
+            return (stock, _set(orders, no, refunded)), [("refund", no)]
+        return state, []
+
+    if kind == "returned":
+        if cur == shipped:
+            return (stock + 1, _set(orders, no, refunded)), [("refund", no)]
+        return state, []
+
+    return state, []

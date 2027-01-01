@@ -1,0 +1,82 @@
+```python
+# 状態 = (倉庫にある数, 品物を押さえている注文番号 or None, 注文の一覧)
+# 注文の一覧 = ((注文番号, 状態名), ...)
+# 状態名: "請求中", "取消済", "断り済", "出荷依頼中", "中止依頼中", "出荷済", "返金済"
+
+INIT = (1, None, ())
+
+_REQUESTING = "請求中"
+_CANCELLED = "取消済"
+_REJECTED = "断り済"
+_SHIP_REQUESTED = "出荷依頼中"
+_STOP_REQUESTED = "中止依頼中"
+_SHIPPED = "出荷済"
+_REFUNDED = "返金済"
+
+
+def _status(state, n):
+    for num, st in state[2]:
+        if num == n:
+            return st
+    return None
+
+
+def _with_status(orders, n, st):
+    out = []
+    found = False
+    for num, cur in orders:
+        if num == n:
+            out.append((num, st))
+            found = True
+        else:
+            out.append((num, cur))
+    if not found:
+        out.append((n, st))
+    return tuple(out)
+
+
+def step(state, event):
+    stock, holder, orders = state
+    kind, n = event
+    cur = _status(state, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock >= 1 and holder is None:
+            return (stock, n, _with_status(orders, n, _REQUESTING)), [("請求", n)]
+        return (stock, holder, _with_status(orders, n, _REJECTED)), [("断り", n)]
+
+    if kind == "入金":
+        if cur == _REQUESTING and holder == n:
+            return (stock, holder, _with_status(orders, n, _SHIP_REQUESTED)), [("出荷", n)]
+        if cur in (None, _CANCELLED, _REJECTED):
+            return (stock, holder, _with_status(orders, n, _REFUNDED)), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if cur == _REQUESTING:
+            return (stock, None, _with_status(orders, n, _CANCELLED)), []
+        if cur == _SHIP_REQUESTED:
+            return (stock, holder, _with_status(orders, n, _STOP_REQUESTED)), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (_SHIP_REQUESTED, _STOP_REQUESTED):
+            new_holder = None if holder == n else holder
+            return (stock - 1, new_holder, _with_status(orders, n, _SHIPPED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur in (_STOP_REQUESTED, _SHIP_REQUESTED):
+            new_holder = None if holder == n else holder
+            return (stock, new_holder, _with_status(orders, n, _REFUNDED)), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if cur == _SHIPPED:
+            return (stock + 1, holder, _with_status(orders, n, _REFUNDED)), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"未知のイベント: {kind}")
+```

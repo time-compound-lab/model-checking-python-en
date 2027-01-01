@@ -1,0 +1,3 @@
+```python
+(会員 or 初回) and 券 and not (大1 or 大2 or 大3 or 大4 or 大5 or 大6 or 大7 or 大8) and ((not 離島 and (not (冷1 or 冷2 or 冷3 or 冷4 or 冷5 or 冷6 or 冷7 or 冷8) or (会員 and ((品1 and 品2) or (品1 and 品3) or (品1 and 品4) or (品1 and 品5) or (品1 and 品6) or (品1 and 品7) or (品1 and 品8) or (品2 and 品3) or (品2 and 品4) or (品2 and 品5) or (品2 and 品6) or (品2 and 品7) or (品2 and 品8) or (品3 and 品4) or (品3 and 品5) or (品3 and 品6) or (品3 and 品7) or (品3 and 品8) or (品4 and 品5) or (品4 and 品6) or (品4 and 品7) or (品4 and 品8) or (品5 and 品6) or (品5 and 品7) or (品5 and 品8) or (品6 and 品7) or (品6 and 品8) or (品7 and 品8))))) or (離島 and 会員))
+```

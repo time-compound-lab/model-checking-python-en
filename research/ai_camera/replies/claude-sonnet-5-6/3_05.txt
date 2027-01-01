@@ -1,0 +1,40 @@
+MEMBERS = ("A", "B")
+GUEST = "C"
+PEOPLE = MEMBERS + (GUEST,)
+LIMIT = 2
+
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, waiting, count = state
+    kind, person = event
+
+    if person not in PEOPLE:
+        return state, []
+
+    if kind == "ask" and person != holder and person not in waiting:
+        waiting += (person,)
+    elif kind == "cancel" and person in waiting:
+        waiting = tuple(p for p in waiting if p != person)
+        if person == GUEST:
+            count = 0
+    elif kind == "return" and person == holder:
+        holder = None
+    else:
+        return state, []
+
+    actions = []
+    if holder is None and waiting:
+        members = [p for p in waiting if p in MEMBERS]
+        if members and (GUEST not in waiting or count < LIMIT):
+            holder = members[0]
+            if GUEST in waiting:
+                count += 1
+        else:
+            holder = GUEST
+            count = 0
+        waiting = tuple(p for p in waiting if p != holder)
+        actions.append(("lend", holder))
+
+    return (holder, waiting, count), actions

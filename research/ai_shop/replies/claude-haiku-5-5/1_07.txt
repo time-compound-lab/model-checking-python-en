@@ -1,0 +1,63 @@
+INIT = (1, ())
+
+awaiting_bill = "awaiting bill"
+shipping = "shipping"
+awaiting_stop = "awaiting stop"
+shipped = "shipped"
+canceled = "canceled"
+refunded = "refunded"
+decline = "decline"
+
+
+def _status(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _with(orders, n, s):
+    if any(k == n for k, _ in orders):
+        return tuple((k, s if k == n else old) for k, old in orders)
+    return orders + ((n, s),)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    current = _status(orders, n)
+
+    if kind == "order":
+        if current is not None:
+            return state, []
+        if stock >= 1:
+            return (stock - 1, _with(orders, n, awaiting_bill)), [("bill", n)]
+        return (stock, _with(orders, n, decline)), [("decline", n)]
+
+    if kind == "payment":
+        if current == awaiting_bill:
+            return (stock, _with(orders, n, shipping)), [("ship", n)]
+        if current in (canceled, decline):
+            return (stock, _with(orders, n, refunded)), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if current == awaiting_bill:
+            return (stock + 1, _with(orders, n, canceled)), []
+        if current == shipping:
+            return (stock, _with(orders, n, awaiting_stop)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if current == shipping:
+            return (stock, _with(orders, n, shipped)), []
+        if current == awaiting_stop:
+            return (stock, _with(orders, n, refunded)), [("refund", n)]
+        return state, []
+
+    if kind == "stopped":
+        if current == awaiting_stop:
+            return (stock + 1, _with(orders, n, refunded)), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

@@ -1,0 +1,88 @@
+```python
+from typing import Tuple, List
+
+State = Tuple[int, Tuple[Tuple[int, str], ...]]
+Event = Tuple[str, int]
+Action = Tuple[str, int]
+
+# 注文の状態
+REQUESTED = "請求中"      # 在庫を押さえ、支払いを待っている
+SHIPPING = "出荷中"       # 代金が払われ、出荷を頼んだ
+CANCELING = "中止待ち"    # 取り消されたが、倉庫からの中止の知らせを待っている
+SHIPPED = "出荷済"
+REJECTED = "断り"
+CANCELED = "取消済"       # 払われる前に取り消された
+REFUNDED = "返金済"
+
+# 在庫を押さえている状態（倉庫の数と比べる対象）
+_HOLDING = (REQUESTED, SHIPPING, CANCELING)
+# 出荷の依頼が倉庫で未完了の状態
+_SHIPMENT_PENDING = (SHIPPING, CANCELING)
+
+INIT: State = (1, ())
+
+
+def _status(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _set(orders, n, st):
+    return tuple((num, st if num == n else cur) for num, cur in orders)
+
+
+def _add(orders, n, st):
+    return orders + ((n, st),)
+
+
+def _count(orders, statuses):
+    return sum(1 for _, st in orders if st in statuses)
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Action]]:
+    stock, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if _count(orders, _HOLDING) < stock:
+            return (stock, _add(orders, n, REQUESTED)), [("請求", n)]
+        return (stock, _add(orders, n, REJECTED)), [("断り", n)]
+
+    if kind == "入金":
+        if cur == REQUESTED:
+            # 仕様1: 出荷依頼中の数が倉庫の数を超えるなら出荷しない
+            if _count(orders, _SHIPMENT_PENDING) < stock:
+                return (stock, _set(orders, n, SHIPPING)), [("出荷", n)]
+            return (stock, _set(orders, n, REFUNDED)), [("返金", n)]
+        if cur in (CANCELED, REJECTED):
+            # 仕様3: 取り消された、または受けられなかった注文の代金は返す
+            return (stock, _set(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if cur == REQUESTED:
+            return (stock, _set(orders, n, CANCELED)), []
+        if cur == SHIPPING:
+            return (stock, _set(orders, n, CANCELING)), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur == SHIPPING:
+            return (stock - 1, _set(orders, n, SHIPPED)), []
+        if cur == CANCELING:
+            # 中止が間に合わず出荷された。仕様3により返金する
+            return (stock - 1, _set(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    if kind == "中止済":
+        if cur == CANCELING:
+            return (stock, _set(orders, n, REFUNDED)), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"未知のイベント: {kind!r}")
+```

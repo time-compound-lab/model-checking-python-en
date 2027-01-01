@@ -1,0 +1,44 @@
+```python
+# 状態: (席を押さえている人, 券を持っている人, 案内した人の集合, 入金した人の集合)
+INIT = (None, None, frozenset(), frozenset())
+
+
+def step(state, event):
+    holder, owner, invited, paid = state
+    kind, person = event
+    commands = []
+
+    if kind == "申込":
+        # 案内は一人につき一度だけ出す。
+        # 入金の知らせには支払いの番号がないので、二度案内すると
+        # 「二回目の支払い」と「同じ知らせの再送」を区別できなくなる。
+        # 時間切れの人の再申込では何もしない(前のページがまだ使える)。
+        # 新しい案内がないと 15 分の計時も始まらないので、席も押さえない。
+        if owner is None and holder is None and person not in invited:
+            holder = person
+            invited = invited | {person}
+            commands.append(("案内", person))
+
+    elif kind == "入金":
+        # 一人が払えるのは一度だけなので、二度目以降の知らせは再送。
+        if person not in paid:
+            paid = paid | {person}
+            # 時間切れのあとの支払いでも、席が空いていれば券を渡す。
+            # 他の人が押さえている間は、その人を優先して返金する。
+            if owner is None and holder in (None, person):
+                owner = person
+                holder = None
+                commands.append(("発券", person))
+            else:
+                commands.append(("返金", person))
+
+    elif kind == "時間切れ":
+        # 支払い済みなら holder ではないので、何も起きない。
+        if holder == person:
+            holder = None
+
+    else:
+        raise ValueError(f"不明なイベント: {kind!r}")
+
+    return (holder, owner, invited, paid), commands
+```

@@ -1,0 +1,55 @@
+INIT = ()
+
+HOLDING = ("shipping", "stopping", "shipped")
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    free = not any(s in HOLDING for s in orders.values())
+    commands = []
+
+    if kind == "order":
+        if status is None:
+            if free:
+                orders[number] = "bill"
+                commands.append(("bill", number))
+            else:
+                orders[number] = "decline"
+                commands.append(("decline", number))
+
+    elif kind == "payment":
+        if status in (None, "bill", "cancel", "decline"):
+            if status == "bill" and free:
+                orders[number] = "shipping"
+                commands.append(("ship", number))
+            else:
+                orders[number] = "refund"
+                commands.append(("refund", number))
+
+    elif kind == "cancel":
+        if status == "bill":
+            orders[number] = "cancel"
+        elif status == "shipping":
+            orders[number] = "stopping"
+            commands.append(("stop", number))
+
+    elif kind == "shipped":
+        if status in ("shipping", "stopping"):
+            orders[number] = "shipped"
+
+    elif kind == "stopped":
+        if status == "stopping":
+            orders[number] = "refund"
+            commands.append(("refund", number))
+
+    elif kind == "returned":
+        if status in HOLDING:
+            orders[number] = "refund"
+            commands.append(("refund", number))
+
+    else:
+        raise ValueError(f"unknown event: {event!r}")
+
+    return tuple(orders.items()), commands

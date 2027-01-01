@@ -1,0 +1,43 @@
+```python
+# 前提: 予約に参加しうる全員の名前を、あらかじめ知っていること。
+# 読み書きだけの共有データベースでは、相互排他には参加者全員の状態を順に見る必要があるため。
+参加者 = ("太郎", "花子", "次郎")  # 実際の参加者名に置き換えてください
+
+def reserve(me):
+    while True:
+        # 1. 申し込みを宣言し、最後に入ったのは自分だと記録する
+        yield ("書く", "b:" + me, True)
+        yield ("書く", "X", me)
+
+        # 2. 他の人が通過中なら、その人が終わるまで待って最初からやり直す
+        if (yield ("読む", "Y")) is not None:
+            yield ("書く", "b:" + me, False)
+            while (yield ("読む", "Y")) is not None:
+                pass
+            continue
+
+        # 3. 通過中の印を自分にする
+        yield ("書く", "Y", me)
+
+        # 4. 後から別の人が申し込んでいないか確認する
+        if (yield ("読む", "X")) != me:
+            yield ("書く", "b:" + me, False)
+            for j in 参加者:
+                while (yield ("読む", "b:" + j)):
+                    pass
+            if (yield ("読む", "Y")) != me:
+                while (yield ("読む", "Y")) is not None:
+                    pass
+                continue
+
+        # 5. 臨界区間: 席の確認と予約は、ここでは一人だけが行う
+        got = False
+        if (yield ("読む", "席")) is None:
+            yield ("書く", "席", me)
+            got = True
+
+        # 6. 後始末
+        yield ("書く", "Y", None)
+        yield ("書く", "b:" + me, False)
+        return got
+```

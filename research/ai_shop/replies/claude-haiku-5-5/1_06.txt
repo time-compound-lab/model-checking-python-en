@@ -1,0 +1,80 @@
+from typing import Tuple, List
+
+State = Tuple[int, Tuple[Tuple[int, str], ...]]
+Event = Tuple[str, int]
+Action = Tuple[str, int]
+
+REQUESTED = "billed"
+SHIPPING = "shipping"
+CANCELING = "awaiting stop"
+SHIPPED = "shipped"
+REJECTED = "decline"
+CANCELED = "canceled"
+REFUNDED = "refunded"
+
+_HOLDING = (REQUESTED, SHIPPING, CANCELING)
+_SHIPMENT_PENDING = (SHIPPING, CANCELING)
+
+INIT: State = (1, ())
+
+
+def _status(orders, n):
+    for num, st in orders:
+        if num == n:
+            return st
+    return None
+
+
+def _set(orders, n, st):
+    return tuple((num, st if num == n else cur) for num, cur in orders)
+
+
+def _add(orders, n, st):
+    return orders + ((n, st),)
+
+
+def _count(orders, statuses):
+    return sum(1 for _, st in orders if st in statuses)
+
+
+def step(state: State, event: Event) -> Tuple[State, List[Action]]:
+    stock, orders = state
+    kind, n = event
+    cur = _status(orders, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if _count(orders, _HOLDING) < stock:
+            return (stock, _add(orders, n, REQUESTED)), [("bill", n)]
+        return (stock, _add(orders, n, REJECTED)), [("decline", n)]
+
+    if kind == "payment":
+        if cur == REQUESTED:
+            if _count(orders, _SHIPMENT_PENDING) < stock:
+                return (stock, _set(orders, n, SHIPPING)), [("ship", n)]
+            return (stock, _set(orders, n, REFUNDED)), [("refund", n)]
+        if cur in (CANCELED, REJECTED):
+            return (stock, _set(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == REQUESTED:
+            return (stock, _set(orders, n, CANCELED)), []
+        if cur == SHIPPING:
+            return (stock, _set(orders, n, CANCELING)), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur == SHIPPING:
+            return (stock - 1, _set(orders, n, SHIPPED)), []
+        if cur == CANCELING:
+            return (stock - 1, _set(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    if kind == "stopped":
+        if cur == CANCELING:
+            return (stock, _set(orders, n, REFUNDED)), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")

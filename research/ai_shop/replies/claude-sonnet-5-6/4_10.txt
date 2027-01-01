@@ -1,0 +1,49 @@
+INIT = (None, frozenset())
+
+
+def step(state, event):
+    holder, entries = state
+    orders = dict(entries)
+    kind, number = event
+    status = orders.get(number)
+    commands = []
+
+    if kind == "order" and status is None:
+        if holder is None:
+            holder = number
+            orders[number] = "billed"
+            commands.append(("bill", number))
+        else:
+            orders[number] = "decline"
+            commands.append(("decline", number))
+
+    elif kind == "payment":
+        if status == "billed":
+            orders[number] = "shipping"
+            commands.append(("ship", number))
+        elif status in ("cancel", "decline"):
+            orders[number] = "refunded"
+            commands.append(("refund", number))
+
+    elif kind == "cancel":
+        if status == "billed":
+            orders[number] = "cancel"
+            holder = None
+        elif status == "shipping":
+            orders[number] = "stopping"
+            commands.append(("stop", number))
+
+    elif kind == "shipped" and status in ("shipping", "stopping"):
+        orders[number] = "shipped"
+
+    elif kind == "stopped" and status in ("shipping", "stopping"):
+        orders[number] = "refunded"
+        holder = None
+        commands.append(("refund", number))
+
+    elif kind == "returned" and status in ("shipping", "stopping", "shipped"):
+        orders[number] = "refunded"
+        holder = None
+        commands.append(("refund", number))
+
+    return (holder, frozenset(orders.items())), commands

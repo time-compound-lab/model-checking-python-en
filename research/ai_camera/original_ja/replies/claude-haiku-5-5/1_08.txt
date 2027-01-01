@@ -1,0 +1,47 @@
+```python
+MEMBERS = frozenset({"A", "B"})  # 会員。C は一般の客
+
+# state = (貸出中の人 または None, 待ちの人のタプル（到着順）)
+INIT = (None, ())
+
+
+def _次の人を選ぶ(待ち):
+    """会員を先に、同じ区分の中では到着順で選ぶ。待ちが空なら None。"""
+    for 人 in 待ち:
+        if 人 in MEMBERS:
+            return 人
+    return 待ち[0] if 待ち else None
+
+
+def _空いていれば貸し出す(貸出中, 待ち):
+    """空いていて待ちがいれば、だれかに貸し出した新しい状態と指示のリストを返す。"""
+    if 貸出中 is None and 待ち:
+        次 = _次の人を選ぶ(待ち)
+        新しい待ち = tuple(x for x in 待ち if x != 次)
+        return (次, 新しい待ち), [("貸出", 次)]
+    return (貸出中, 待ち), []
+
+
+def step(state, event):
+    貸出中, 待ち = state
+    種類, 人 = event
+
+    if 種類 == "申込":
+        if 人 == 貸出中 or 人 in 待ち:
+            return state, []
+        待ち = 待ち + (人,)
+        return _空いていれば貸し出す(貸出中, 待ち)
+
+    if 種類 == "取消":
+        if 人 in 待ち:
+            待ち = tuple(x for x in 待ち if x != 人)
+            return (貸出中, 待ち), []
+        return state, []
+
+    if 種類 == "返却":
+        if 人 == 貸出中:
+            return _空いていれば貸し出す(None, 待ち)
+        return state, []
+
+    raise ValueError(f"未知のイベント: {種類!r}")
+```

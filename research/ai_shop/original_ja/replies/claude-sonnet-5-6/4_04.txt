@@ -1,0 +1,69 @@
+```python
+# 状態は (番号, 状況) の組を並べたタプル。状況は次のどれか。
+#   "請求中"  支払いのページを見せ、入金を待っている（品物を押さえている）
+#   "出荷待"  出荷を頼み、倉庫の知らせを待っている（品物を押さえている）
+#   "中止待"  中止を頼み、倉庫の知らせを待っている（品物を押さえている）
+#   "出荷済"  品物は客のところにある
+#   "未払取消" 払う前に取り消された（開いたページから払われることがある）
+#   "返金済"  代金を返した
+#   "断り"    注文を受けなかった
+
+INIT = ()
+
+# 一つでもこの状況の注文があれば、売れる品物は無い
+_OCCUPYING = ("請求中", "出荷待", "中止待", "出荷済")
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    commands = []
+
+    if kind == "注文":
+        if status is None:
+            if any(s in _OCCUPYING for s in orders.values()):
+                orders[number] = "断り"
+                commands.append(("断り", number))
+            else:
+                orders[number] = "請求中"
+                commands.append(("請求", number))
+
+    elif kind == "入金":
+        if status == "請求中":
+            orders[number] = "出荷待"
+            commands.append(("出荷", number))
+        elif status in (None, "未払取消", "断り"):
+            orders[number] = "返金済"
+            commands.append(("返金", number))
+        # それ以外は、同じ知らせがもう一度届いたもの
+
+    elif kind == "取消":
+        if status == "請求中":
+            orders[number] = "未払取消"
+        elif status == "出荷待":
+            # もう送り出しているかもしれないので、返金は中止済を待つ
+            orders[number] = "中止待"
+            commands.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていた場合は、何もしない
+        if status in ("出荷待", "中止待"):
+            orders[number] = "出荷済"
+
+    elif kind == "中止済":
+        if status == "中止待":
+            orders[number] = "返金済"
+            commands.append(("返金", number))
+
+    elif kind == "返品":
+        # 返品の知らせが、出荷済の知らせを追い越すこともある
+        if status in ("出荷済", "出荷待", "中止待"):
+            orders[number] = "返金済"
+            commands.append(("返金", number))
+
+    else:
+        raise ValueError(f"不明な event です: {kind!r}")
+
+    return tuple(orders.items()), commands
+```

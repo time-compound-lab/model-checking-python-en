@@ -1,0 +1,20 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+
+    # 先に「自分は処理中」と宣言してから、相手の状態を確認する
+    yield ("書く", "処理中_" + me, True)
+
+    if (yield ("読む", "処理中_" + other)):
+        # 競合したら譲る(二人とも失敗しても席は空いたままなので、押し直せる)
+        yield ("書く", "処理中_" + me, False)
+        return False
+
+    # ここから宣言を下ろすまで、相手は席を読み書きできない
+    got = (yield ("読む", "席")) is None
+    if got:
+        yield ("書く", "席", me)
+
+    yield ("書く", "処理中_" + me, False)
+    return got
+```

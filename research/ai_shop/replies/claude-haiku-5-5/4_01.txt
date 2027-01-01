@@ -1,0 +1,86 @@
+INIT = (1, ())
+
+HOLDING = ("billed", "ship asked", "stop asked")
+SHIPPING = ("ship asked", "stop asked")
+
+
+def _status(orders, no):
+    for n, s in orders:
+        if n == no:
+            return s
+    return None
+
+
+def _put(orders, no, status):
+    new = []
+    found = False
+    for n, s in orders:
+        if n == no:
+            new.append((n, status))
+            found = True
+        else:
+            new.append((n, s))
+    if not found:
+        new.append((no, status))
+    return tuple(new)
+
+
+def _count(orders, statuses):
+    return sum(1 for _, s in orders if s in statuses)
+
+
+def step(state, event):
+    shelf, orders = state
+    kind, no = event
+    cur = _status(orders, no)
+    out = []
+
+    if kind == "order":
+        if cur is not None:
+            return state, out
+        if shelf - _count(orders, HOLDING) >= 1:
+            orders = _put(orders, no, "billed")
+            out.append(("bill", no))
+        else:
+            orders = _put(orders, no, "declined")
+            out.append(("decline", no))
+
+    elif kind == "payment":
+        if cur == "billed":
+            orders = _put(orders, no, "ship asked")
+            if shelf < _count(orders, SHIPPING):
+                raise RuntimeError("stock mismatch: cannot ask to ship")
+            out.append(("ship", no))
+        elif cur in ("canceled", "declined"):
+            orders = _put(orders, no, "refunded")
+            out.append(("refund", no))
+
+    elif kind == "cancel":
+        if cur == "billed":
+            orders = _put(orders, no, "canceled")
+        elif cur == "ship asked":
+            orders = _put(orders, no, "stop asked")
+            out.append(("stop", no))
+
+    elif kind == "shipped":
+        if cur in SHIPPING:
+            if shelf < 1:
+                raise RuntimeError("stock mismatch: nothing on the shelf")
+            orders = _put(orders, no, "shipped")
+            shelf -= 1
+
+    elif kind == "stopped":
+        if cur in SHIPPING:
+            orders = _put(orders, no, "refunded")
+            out.append(("refund", no))
+
+    elif kind == "returned":
+        if cur == "shipped":
+            orders = _put(orders, no, "refunded")
+            shelf += 1
+            out.append(("refund", no))
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    return (shelf, orders), out

@@ -1,0 +1,63 @@
+BILLED = "billed"
+CANCELLED = "cancel"
+REFUSED = "decline"
+
+SHIPPING = "awaiting shipment"
+STOPPING = "awaiting stop"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+
+UNPAID = (None, BILLED, CANCELLED, REFUSED)
+HOLDING = (SHIPPING, STOPPING, SHIPPED)
+
+INIT = ()
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    available = not any(s in HOLDING for s in orders.values())
+    actions = []
+
+    def move(new_status, action=None):
+        orders[number] = new_status
+        if action is not None:
+            actions.append((action, number))
+
+    if kind == "order":
+        if status is None:
+            if available:
+                move(BILLED, "bill")
+            else:
+                move(REFUSED, "decline")
+
+    elif kind == "payment":
+        if status in UNPAID:
+            if status == BILLED and available:
+                move(SHIPPING, "ship")
+            else:
+                move(REFUNDED, "refund")
+
+    elif kind == "cancel":
+        if status in (None, BILLED, REFUSED):
+            move(CANCELLED)
+        elif status == SHIPPING:
+            move(STOPPING, "stop")
+
+    elif kind == "shipped":
+        if status in (SHIPPING, STOPPING):
+            move(SHIPPED)
+
+    elif kind == "stopped":
+        if status in (SHIPPING, STOPPING):
+            move(REFUNDED, "refund")
+
+    elif kind == "returned":
+        if status in HOLDING:
+            move(REFUNDED, "refund")
+
+    else:
+        raise ValueError(f"unknown event: {kind!r}")
+
+    return tuple(orders.items()), actions

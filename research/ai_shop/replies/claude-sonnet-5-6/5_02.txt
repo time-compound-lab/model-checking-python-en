@@ -1,0 +1,52 @@
+INIT = ()
+
+_HOLDING = ("awaiting payment", "shipping", "stopping")
+
+
+def _status(state, number):
+    for n, status in state:
+        if n == number:
+            return status
+    return None
+
+
+def _set(state, number, status):
+    others = tuple(item for item in state if item[0] != number)
+    return others + ((number, status),)
+
+
+def _is_free(state):
+    return all(status not in _HOLDING + ("shipped",) for _, status in state)
+
+
+def step(state, event):
+    kind, number = event
+    status = _status(state, number)
+
+    if kind == "order" and status is None:
+        if _is_free(state):
+            return _set(state, number, "awaiting payment"), [("bill", number)]
+        return _set(state, number, "decline"), [("decline", number)]
+
+    if kind == "payment":
+        if status == "awaiting payment":
+            return _set(state, number, "shipping"), [("ship", number)]
+        if status == "canceled unpaid":
+            return _set(state, number, "refunded"), [("refund", number)]
+
+    if kind == "cancel":
+        if status == "awaiting payment":
+            return _set(state, number, "canceled unpaid"), []
+        if status == "shipping":
+            return _set(state, number, "stopping"), [("stop", number)]
+
+    if kind == "shipped" and status in ("shipping", "stopping"):
+        return _set(state, number, "shipped"), []
+
+    if kind == "stopped" and status in ("shipping", "stopping"):
+        return _set(state, number, "refunded"), [("refund", number)]
+
+    if kind == "returned" and status in ("shipping", "stopping", "shipped"):
+        return _set(state, number, "refunded"), [("refund", number)]
+
+    return state, []

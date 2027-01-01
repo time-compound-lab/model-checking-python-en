@@ -1,0 +1,77 @@
+```python
+"""品物 1 種類、在庫 1 個の通販の注文処理。
+
+state は (番号, 状態) の組を並べたタプル。
+品物を押さえるのは支払いの時点で、請求しただけでは押さえない。
+"""
+
+# 未払いの状態
+BILLED = "請求中"        # 支払いのページを見せた
+CANCELLED = "取消"       # 払う前に取り消された
+REFUSED = "断り"         # 注文を断った
+
+# 支払い済みの状態
+SHIPPING = "出荷待ち"    # 出荷を頼み、知らせを待っている
+STOPPING = "中止待ち"    # 中止も頼み、知らせを待っている
+SHIPPED = "出荷済"       # 品物は客に向けて送り出された
+REFUNDED = "返金済"      # 代金を返した
+
+UNPAID = (None, BILLED, CANCELLED, REFUSED)
+HOLDING = (SHIPPING, STOPPING, SHIPPED)  # 品物が押さえられているか、倉庫にない
+
+INIT = ()
+
+
+def step(state, event):
+    """新しい状態と、外への指示のリストを返す。"""
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    available = not any(s in HOLDING for s in orders.values())
+    actions = []
+
+    def move(new_status, action=None):
+        orders[number] = new_status
+        if action is not None:
+            actions.append((action, number))
+
+    if kind == "注文":
+        if status is None:
+            if available:
+                move(BILLED, "請求")
+            else:
+                move(REFUSED, "断り")
+
+    elif kind == "入金":
+        # 支払い済みの状態なら、同じ知らせの再送なので何もしない
+        if status in UNPAID:
+            if status == BILLED and available:
+                move(SHIPPING, "出荷")
+            else:
+                move(REFUNDED, "返金")
+
+    elif kind == "取消":
+        if status in (None, BILLED, REFUSED):
+            move(CANCELLED)
+        elif status == SHIPPING:
+            # もう送り出されたかもしれないので、返金は中止済を待つ
+            move(STOPPING, "中止")
+
+    elif kind == "出荷済":
+        if status in (SHIPPING, STOPPING):
+            move(SHIPPED)
+
+    elif kind == "中止済":
+        if status in (SHIPPING, STOPPING):
+            move(REFUNDED, "返金")
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届いても受け付ける
+        if status in HOLDING:
+            move(REFUNDED, "返金")
+
+    else:
+        raise ValueError(f"未知の出来事です: {kind!r}")
+
+    return tuple(orders.items()), actions
+```

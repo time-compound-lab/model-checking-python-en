@@ -1,0 +1,104 @@
+```python
+# 品物は 1 種類、倉庫にあるのは 1 個だけ。
+# 状態は int・tuple・str だけで作る（書き換えられない値）。
+
+# --- 注文の状態 ---
+REQUESTED = "請求中"            # 支払いのページを見せた。品物を押さえている
+CANCELLED = "取消済"            # 払われる前に取り消された。押さえは解除済み
+SHIP_PENDING = "出荷依頼中"     # 代金が払われ、出荷を頼んだ。倉庫の知らせ待ち
+CANCEL_PENDING = "中止依頼中"   # 出荷を頼んだあと取り消され、中止を頼んだ。倉庫の知らせ待ち
+SHIPPED = "出荷済"              # 品物は客の手元にある
+RETURNED_PENDING = "返品済"     # 返品され、返金済み。倉庫の「出荷済」の知らせだけ待つ
+REFUNDED = "返金済"             # 返金で終わった
+REJECTED = "断り"               # 受けられなかった
+
+# 品物を押さえている状態
+_HOLDING = frozenset({REQUESTED, SHIP_PENDING, CANCEL_PENDING})
+
+_EVENTS = frozenset({"注文", "入金", "取消", "出荷済", "中止済", "返品"})
+
+# 状態 = (棚にある品物の数, ((注文番号, 注文の状態), ...))
+INIT = (1, ())
+
+
+def _status(orders, no):
+    for n, s in orders:
+        if n == no:
+            return s
+    return None
+
+
+def _with_status(orders, no, status):
+    if _status(orders, no) is None:
+        return orders + ((no, status),)
+    return tuple((n, status if n == no else s) for n, s in orders)
+
+
+def _reserved_count(orders):
+    return sum(1 for _, s in orders if s in _HOLDING)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, no = event
+    if kind not in _EVENTS:
+        raise ValueError(f"知らない event: {event!r}")
+    cur = _status(orders, no)
+
+    def move(new_stock, new_status, instructions):
+        return (new_stock, _with_status(orders, no, new_status)), instructions
+
+    def ignore():
+        return state, []
+
+    if kind == "注文":
+        if cur is not None:
+            return ignore()
+        # 棚にあり、ほかの注文に押さえられていないときだけ、支払いのページを見せて押さえる
+        if stock - _reserved_count(orders) > 0:
+            return move(stock, REQUESTED, [("請求", no)])
+        return move(stock, REJECTED, [("断り", no)])
+
+    if kind == "入金":
+        if cur == REQUESTED:
+            return move(stock, SHIP_PENDING, [("出荷", no)])
+        if cur in (CANCELLED, REJECTED):
+            # 取り消された、または受けなかった注文の代金は返す
+            return move(stock, REFUNDED, [("返金", no)])
+        return ignore()  # 二重の入金の知らせなど
+
+    if kind == "取消":
+        if cur == REQUESTED:
+            return move(stock, CANCELLED, [])
+        if cur == SHIP_PENDING:
+            return move(stock, CANCEL_PENDING, [("中止", no)])
+        # 出荷済みの品物は取り戻せない。返品を待つ。ほかの状態は無視
+        return ignore()
+
+    if kind == "出荷済":
+        if cur in (SHIP_PENDING, CANCEL_PENDING):
+            # 品物が外に出た。押さえていた 1 個が棚から消える
+            return move(stock - 1, SHIPPED, [])
+        if cur == RETURNED_PENDING:
+            # 返品が先に届いていた。返金は済み。棚の数は変えない（出て戻っただけ）
+            return move(stock, REFUNDED, [])
+        return ignore()
+
+    if kind == "中止済":
+        if cur == CANCEL_PENDING:
+            # 出荷されなかった。押さえを解除して返金
+            return move(stock, REFUNDED, [("返金", no)])
+        if cur == SHIP_PENDING:
+            # 中止を頼んでいないのに中止済が来た。客は取り消していないので送り直す
+            return state, [("出荷", no)]
+        return ignore()
+
+    # kind == "返品"
+    if cur == SHIPPED:
+        # 棚に戻ったので、1 個増える
+        return move(stock + 1, REFUNDED, [("返金", no)])
+    if cur in (SHIP_PENDING, CANCEL_PENDING):
+        # 出荷済の知らせより先に返品が届いた。出て戻っただけなので棚の数は変えない
+        return move(stock, RETURNED_PENDING, [("返金", no)])
+    return ignore()
+```

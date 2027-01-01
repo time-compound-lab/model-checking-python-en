@@ -1,0 +1,74 @@
+```python
+"""通販の注文を受けるしくみの中心(品物は 1 種類、在庫は 1 個)。
+
+state は (注文番号, 状況) の組を並べたタプル。
+"""
+
+# 注文の状況
+BILLED = "請求中"        # 支払いのページを見せ、品物を押さえている
+SHIPPING = "出荷待ち"    # 入金を受け、倉庫に出荷を頼んだ
+STOPPING = "中止待ち"    # 取消を受け、倉庫に中止を頼んだ(まだ送られたかもしれない)
+SHIPPED = "発送済"       # 品物は客に渡った
+CLOSED = "未払終了"      # 払われないまま終了(断り・取消)。後から払われたら返金する
+DONE = "完了"            # 払われた代金の扱いが、返金で決着した
+
+# この状況の注文があるあいだ、品物は売れない
+OCCUPYING = (BILLED, SHIPPING, STOPPING, SHIPPED)
+
+INIT = ()
+
+
+def step(state, event):
+    """出来事を一つ処理し、(新しい状態, 指示のリスト) を返す。"""
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    actions = []
+
+    if kind == "注文":
+        if status is None:
+            if any(s in OCCUPYING for s in orders.values()):
+                orders[number] = CLOSED
+                actions.append(("断り", number))
+            else:
+                orders[number] = BILLED
+                actions.append(("請求", number))
+
+    elif kind == "入金":
+        # ほかの状況なら、同じ知らせの二度目なので何もしない
+        if status == BILLED:
+            orders[number] = SHIPPING
+            actions.append(("出荷", number))
+        elif status == CLOSED:
+            orders[number] = DONE
+            actions.append(("返金", number))
+
+    elif kind == "取消":
+        if status is None or status == BILLED:
+            orders[number] = CLOSED
+        elif status == SHIPPING:
+            # 返金は、倉庫が中止できたと知らせてくるまで待つ
+            orders[number] = STOPPING
+            actions.append(("中止", number))
+
+    elif kind == "出荷済":
+        # 返品の知らせが先に届いていれば、状況は DONE なので何もしない
+        if status in (SHIPPING, STOPPING):
+            orders[number] = SHIPPED
+
+    elif kind == "中止済":
+        if status == STOPPING:
+            orders[number] = DONE
+            actions.append(("返金", number))
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届くこともある
+        if status in (SHIPPING, STOPPING, SHIPPED):
+            orders[number] = DONE
+            actions.append(("返金", number))
+
+    else:
+        raise ValueError(f"未知の event です: {event!r}")
+
+    return tuple(orders.items()), actions
+```

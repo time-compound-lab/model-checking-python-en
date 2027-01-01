@@ -1,0 +1,41 @@
+INIT = frozenset()
+
+HOLDING = frozenset({"awaiting payment", "ship asked", "stop asked", "shipped"})
+
+TRANSITIONS = {
+    (None, "cancel"): ("canceled", None),
+    (None, "payment"): ("refunded", "refund"),
+
+    ("awaiting payment", "payment"): ("ship asked", "ship"),
+    ("awaiting payment", "cancel"): ("canceled", None),
+
+    ("ship asked", "cancel"): ("stop asked", "stop"),
+    ("ship asked", "shipped"): ("shipped", None),
+    ("ship asked", "stopped"): ("refunded", "refund"),
+
+    ("stop asked", "shipped"): ("shipped", None),
+    ("stop asked", "stopped"): ("refunded", "refund"),
+
+    ("canceled", "payment"): ("refunded", "refund"),
+    ("declined", "payment"): ("refunded", "refund"),
+}
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    current = orders.get(number)
+
+    if current is None and kind == "order":
+        if HOLDING.intersection(orders.values()):
+            next_status, command = "declined", "decline"
+        else:
+            next_status, command = "awaiting payment", "bill"
+    elif (current, kind) in TRANSITIONS:
+        next_status, command = TRANSITIONS[(current, kind)]
+    else:
+        return state, []
+
+    orders[number] = next_status
+    commands = [(command, number)] if command else []
+    return frozenset(orders.items()), commands

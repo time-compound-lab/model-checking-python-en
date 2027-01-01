@@ -1,0 +1,31 @@
+```python
+def reserve(me):
+    other = "B" if me == "A" else "A"
+    旗_me = "旗" + me
+    旗_other = "旗" + other
+
+    # 入る意思を示し、譲る相手を決める（Peterson のアルゴリズム）
+    yield ("書く", 旗_me, True)
+    yield ("書く", "番", other)
+
+    # 相手が入りたがっていて、かつ番が相手なら待つ
+    while True:
+        相手の旗 = yield ("読む", 旗_other)
+        if not 相手の旗:
+            break
+        番 = yield ("読む", "番")
+        if 番 != other:
+            break
+
+    # --- 臨界区間：席の確認と予約 ---
+    席 = yield ("読む", "席")
+    if 席 is None:
+        yield ("書く", "席", me)
+        結果 = True
+    else:
+        結果 = False
+
+    # 臨界区間を出る
+    yield ("書く", 旗_me, False)
+    return 結果
+```

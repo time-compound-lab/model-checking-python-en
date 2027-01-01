@@ -1,0 +1,41 @@
+MEMBERS = frozenset({"A", "B"})
+
+INIT = (None, ())
+
+
+def _pick(waiting):
+    for p in waiting:
+        if p in MEMBERS:
+            return p
+    return waiting[0]
+
+
+def _dispatch(holder, waiting):
+    if holder is None and waiting:
+        nxt = _pick(waiting)
+        rest = tuple(p for p in waiting if p != nxt)
+        return (nxt, rest), [("lend", nxt)]
+    return (holder, waiting), []
+
+
+def step(state, event):
+    holder, waiting = state
+    kind, person = event
+
+    if kind == "ask":
+        if holder == person or person in waiting:
+            return state, []
+        return _dispatch(holder, waiting + (person,))
+
+    if kind == "cancel":
+        if person in waiting:
+            rest = tuple(p for p in waiting if p != person)
+            return (holder, rest), []
+        return state, []
+
+    if kind == "return":
+        if holder == person:
+            return _dispatch(None, waiting)
+        return state, []
+
+    return state, []

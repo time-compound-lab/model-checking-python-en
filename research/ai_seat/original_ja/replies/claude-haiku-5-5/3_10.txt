@@ -1,0 +1,38 @@
+```python
+# 状態: (席の持ち主, 処理済みの入金番号のタプル)
+#   席の持ち主: まだ誰にも券を渡していなければ None、渡していれば、その人
+#   処理済みの入金番号: 受け取った番号を順に並べたタプル
+INIT = (None, ())
+
+
+def step(state, event):
+    holder, paid = state
+    kind = event[0]
+
+    if kind == "申込":
+        _, 人 = event
+        if holder is None:
+            # まだ売れていないので、支払いのページを案内する。
+            # 案内しても、売れるのは入金が最初に届いた一人だけ。
+            return state, [("案内", 人)]
+        # 売り切れなので何もしない。
+        return state, []
+
+    if kind == "入金":
+        _, 人, 番号 = event
+        if 番号 in paid:
+            # 同じ支払いの知らせがもう一度届いただけなので、何もしない。
+            return state, []
+        new_paid = paid + (番号,)
+        if holder is None:
+            # 席が空いているので、券を渡して席を売り切れにする。
+            return (人, new_paid), [("発券", 人)]
+        # 席は既に渡っているので、代金を返す。
+        return (holder, new_paid), [("返金", 人)]
+
+    if kind == "時間切れ":
+        # 案内したページは時間切れのあとも使えるので、状態は変えない。
+        return state, []
+
+    raise ValueError(f"未知のイベント: {event!r}")
+```

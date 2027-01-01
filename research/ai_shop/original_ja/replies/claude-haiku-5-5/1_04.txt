@@ -1,0 +1,67 @@
+```python
+STOCK = 1  # 倉庫にある数（はじめは 1 個）
+
+# 状態は (在庫数, 注文の集合) の組。
+# 在庫数: まだどの注文にも押さえられていない数。
+# 注文の集合: frozenset の (番号, 状態文字列) の組。
+INIT = (STOCK, frozenset())
+
+
+def _get(orders, n):
+    for num, status in orders:
+        if num == n:
+            return status
+    return None
+
+
+def _set(orders, n, status):
+    return frozenset(p for p in orders if p[0] != n) | {(n, status)}
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock > 0:
+            # 在庫を 1 個押さえて、支払いのページを見せる
+            return (stock - 1, _set(orders, n, "請求中")), [("請求", n)]
+        return (stock, _set(orders, n, "断り")), [("断り", n)]
+
+    if kind == "入金":
+        if cur == "請求中":
+            # 押さえてある在庫があるので、出荷を頼める
+            return (stock, _set(orders, n, "出荷依頼")), [("出荷", n)]
+        if cur == "取消済":
+            # 取り消し済みの注文の代金は返す
+            return (stock, _set(orders, n, "終了")), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if cur == "請求中":
+            # 未払いなので、押さえた在庫を戻して取り消す
+            return (stock + 1, _set(orders, n, "取消済")), []
+        if cur == "出荷依頼":
+            # 出荷がまだなら、止めてもらう
+            return (stock, _set(orders, n, "取消中")), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur == "出荷依頼":
+            return (stock, _set(orders, n, "出荷済")), []
+        if cur == "取消中":
+            # 止める前に出荷されてしまった。取り消しなので代金は返す
+            return (stock, _set(orders, n, "終了")), [("返金", n)]
+        return state, []
+
+    if kind == "中止済":
+        if cur == "取消中":
+            # 出荷が止まり、品物が倉庫に戻ったので在庫を 1 個増やす
+            return (stock + 1, _set(orders, n, "終了")), [("返金", n)]
+        return state, []
+
+    raise ValueError(f"不明なイベント: {event!r}")
+```

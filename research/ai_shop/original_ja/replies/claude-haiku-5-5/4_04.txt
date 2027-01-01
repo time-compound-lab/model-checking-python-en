@@ -1,0 +1,83 @@
+```python
+# 状態: (倉庫に品物が今あるか, 注文の組のタプル)
+#   注文の組: ((番号, 状態), ...)
+# 状態はすべてタプル・真偽値・文字列・frozenset だけで作る。書き換えはしない。
+
+INIT = (True, ())
+
+# 品物を押さえている状態。倉庫の品物が、まだこの注文のために残っている。
+HOLDING = frozenset({"請求中", "出荷依頼中", "中止依頼中"})
+
+
+def _get(orders, n):
+    for num, status in orders:
+        if num == n:
+            return status
+    return None
+
+
+def _put(orders, n, status):
+    if _get(orders, n) is None:
+        return orders + ((n, status),)
+    return tuple((num, status if num == n else s) for num, s in orders)
+
+
+def _someone_holds(orders):
+    return any(s in HOLDING for _, s in orders)
+
+
+def step(state, event):
+    in_warehouse, orders = state
+    kind, n = event
+    status = _get(orders, n)
+
+    if kind == "注文":
+        if status is not None:
+            # 同じ番号の注文が来るのは初めてではない。何もしない。
+            return state, []
+        if in_warehouse and not _someone_holds(orders):
+            # 品物が空いている。支払いのページを見せ、品物を押さえる。
+            return (in_warehouse, _put(orders, n, "請求中")), [("請求", n)]
+        return (in_warehouse, _put(orders, n, "断り")), [("断り", n)]
+
+    if kind == "入金":
+        if status == "請求中":
+            # 払われた。品物を送るよう倉庫に頼む。押さえは続く。
+            return (in_warehouse, _put(orders, n, "出荷依頼中")), [("出荷", n)]
+        if status in ("取消済", "断り"):
+            # 品物を押さえていない注文の代金。返金する。
+            return (in_warehouse, _put(orders, n, "返金依頼済")), [("返金", n)]
+        # 払い済みの注文に対する重複した入金。何もしない。
+        return state, []
+
+    if kind == "取消":
+        if status == "請求中":
+            # 払われる前の取消。押さえを外す。後で払われたら返金する。
+            return (in_warehouse, _put(orders, n, "取消済")), []
+        if status == "出荷依頼中":
+            # 出荷をやめるよう頼む。倉庫の返事が来るまで押さえは続く。
+            return (in_warehouse, _put(orders, n, "中止依頼中")), [("中止", n)]
+        # 出荷済の注文は、返品の知らせで扱う。それ以外も何もしない。
+        return state, []
+
+    if kind == "出荷済":
+        if status in ("出荷依頼中", "中止依頼中"):
+            # 品物は客の手に渡った。倉庫から出たので押さえも外れる。
+            # 中止を頼んでいた場合も、返金はしない。
+            return (False, _put(orders, n, "出荷済")), []
+        return state, []
+
+    if kind == "中止済":
+        if status in ("中止依頼中", "出荷依頼中"):
+            # 出荷されなかった。品物は倉庫に残り、押さえを外す。代金を返す。
+            return (in_warehouse, _put(orders, n, "返金依頼済")), [("返金", n)]
+        return state, []
+
+    if kind == "返品":
+        if status == "出荷済":
+            # 返ってきた品物は、また売れる状態に戻す。代金は返す。
+            return (True, _put(orders, n, "返金依頼済")), [("返金", n)]
+        return state, []
+
+    return state, []
+```

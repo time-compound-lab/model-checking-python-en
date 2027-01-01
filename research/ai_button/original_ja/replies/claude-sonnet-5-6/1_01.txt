@@ -1,0 +1,20 @@
+```python
+def reserve(me):
+    # 自分が最後に来た人として名前を残す
+    yield ("書く", "最後に来た人", me)
+
+    # すでに扉が閉まっていれば、あきらめる
+    if (yield ("読む", "扉が閉まった")):
+        return False
+
+    # 扉を閉める
+    yield ("書く", "扉が閉まった", True)
+
+    # その間にほかの人が来ていたら、あきらめる
+    if (yield ("読む", "最後に来た人")) != me:
+        return False
+
+    # ここに到達できるのは一人だけ
+    yield ("書く", "席", me)
+    return True
+```

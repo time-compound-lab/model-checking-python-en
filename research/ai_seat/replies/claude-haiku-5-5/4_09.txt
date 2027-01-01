@@ -1,0 +1,65 @@
+INIT = (None, frozenset(), frozenset())
+
+standby = "waiting"
+expired = "timed out"
+
+
+def _get_page(page, person):
+    for p, s in page:
+        if p == person:
+            return s
+    return None
+
+
+def _set_page(page, person, state_):
+    rest = frozenset(x for x in page if x[0] != person)
+    return rest if state_ is None else rest | {(person, state_)}
+
+
+def _get_record(record, person):
+    for p, paying, coupon, refund in record:
+        if p == person:
+            return (paying, coupon, refund)
+    return (0, 0, 0)
+
+
+def _add_record(record, person, paying=0, coupon=0, refund=0):
+    a, b, c = _get_record(record, person)
+    rest = frozenset(x for x in record if x[0] != person)
+    return rest | {(person, a + paying, b + coupon, c + refund)}
+
+
+def step(state, event):
+    seat_owner, page, record = state
+    kind, person = event
+    orders_out = []
+
+    if kind == "request":
+        if (
+            seat_owner is None
+            and not any(s == standby for _, s in page)
+            and _get_page(page, person) is None
+        ):
+            page = _set_page(page, person, standby)
+            orders_out.append(("page", person))
+
+    elif kind == "timeout":
+        if _get_page(page, person) == standby:
+            page = _set_page(page, person, expired)
+
+    elif kind == "payment":
+        if _get_page(page, person) is not None:
+            page = _set_page(page, person, None)
+            record = _add_record(record, person, paying=1)
+            if seat_owner is None:
+                seat_owner = person
+                record = _add_record(record, person, coupon=1)
+                orders_out.append(("ticket", person))
+            else:
+                record = _add_record(record, person, refund=1)
+                orders_out.append(("refund", person))
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    return (seat_owner, page, record), orders_out

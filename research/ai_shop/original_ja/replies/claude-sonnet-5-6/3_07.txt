@@ -1,0 +1,68 @@
+```python
+# state は ((番号, 状況), ...) というタプル。
+#
+# 状況:
+#   "請求中"  支払いのページを見せて、入金を待っている
+#   "取消"    払う前に取り消された(あとで入金が届くことがある)
+#   "断り"    注文を断った
+#   "出荷中"  倉庫に出荷を頼み、知らせを待っている
+#   "中止中"  倉庫に中止も頼み、知らせを待っている
+#   "出荷済"  品物は客に送られた
+#   "返金済"  返金を指示した
+
+INIT = ()
+
+# この状況の注文がある間、品物はその注文のもの(1 個なので、あっても 1 件)
+HOLDING = ("出荷中", "中止中", "出荷済")
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    free = not any(s in HOLDING for s in orders.values())
+    actions = []
+
+    def move(new_status, action=None):
+        orders[number] = new_status
+        if action is not None:
+            actions.append((action, number))
+
+    if kind == "注文":
+        # 払われるまでは品物を押さえない(払わない客が品物をふさがないように)
+        if status is None:
+            if free:
+                move("請求中", "請求")
+            else:
+                move("断り", "断り")
+
+    elif kind == "入金":
+        if status == "請求中" and free:
+            move("出荷中", "出荷")
+        elif status in (None, "請求中", "取消", "断り"):
+            # 品物を渡せない入金は返す
+            move("返金済", "返金")
+        # それ以外は、同じ知らせの再送
+
+    elif kind == "取消":
+        if status == "請求中":
+            move("取消")
+        elif status == "出荷中":
+            # 送り出し済みかもしれないので、返金は倉庫の返事を待つ
+            move("中止中", "中止")
+
+    elif kind == "出荷済":
+        if status in ("出荷中", "中止中"):
+            move("出荷済")
+
+    elif kind == "中止済":
+        if status in ("出荷中", "中止中"):
+            move("返金済", "返金")
+
+    elif kind == "返品":
+        # 出荷済の知らせより先に届いても、送り出されたことは確か
+        if status in HOLDING:
+            move("返金済", "返金")
+
+    return tuple(orders.items()), actions
+```

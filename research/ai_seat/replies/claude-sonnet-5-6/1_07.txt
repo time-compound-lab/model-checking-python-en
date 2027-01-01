@@ -1,0 +1,28 @@
+INIT = ("vacant", None, ())
+
+
+def step(state, event):
+    status, holder, refunded = state
+    kind, person = event
+
+    if kind == "request":
+        if status == "vacant":
+            refunded = tuple(p for p in refunded if p != person)
+            return ("awaiting payment", person, refunded), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        if person == holder:
+            if status == "awaiting payment":
+                return ("sold", person, refunded), [("ticket", person)]
+            return state, []
+        if person in refunded:
+            return state, []
+        return (status, holder, refunded + (person,)), [("refund", person)]
+
+    if kind == "timeout":
+        if status == "awaiting payment" and person == holder:
+            return ("vacant", None, refunded), []
+        return state, []
+
+    raise ValueError(f"unknown event: {kind!r}")

@@ -1,0 +1,64 @@
+```python
+"""通販の注文処理の中心（品物は 1 種類、在庫は 1 個）。
+
+state は (注文番号, 状況) の組を集めた frozenset。
+
+状況:
+    "請求中"    支払いのページを見せ、入金を待っている（品物を押さえている）
+    "出荷待ち"  倉庫に出荷を頼んだ
+    "中止待ち"  倉庫に中止を頼み、返事を待っている（送り出し済みかもしれない）
+    "出荷済"    品物は客の手元へ向かった
+    "取消"      払う前に取り消された（あとで入金が届くことがある）
+    "断り"      注文を断った
+    "返金済"    代金を返した
+"""
+
+INIT = frozenset()
+
+# この状況の注文が一つでもあれば、品物は押さえられているか、倉庫に無い
+_OCCUPYING = ("請求中", "出荷待ち", "中止待ち", "出荷済")
+
+# (状況, できごと) -> (次の状況, 外への指示)
+_TRANSITIONS = {
+    ("請求中", "入金"): ("出荷待ち", "出荷"),
+    ("請求中", "取消"): ("取消", None),
+
+    ("取消", "入金"): ("返金済", "返金"),
+    ("断り", "入金"): ("返金済", "返金"),
+
+    ("出荷待ち", "取消"): ("中止待ち", "中止"),
+    ("出荷待ち", "出荷済"): ("出荷済", None),
+    # 返品の知らせが、出荷済の知らせを追い越した場合
+    ("出荷待ち", "返品"): ("返金済", "返金"),
+
+    ("中止待ち", "中止済"): ("返金済", "返金"),
+    ("中止待ち", "出荷済"): ("出荷済", None),
+    ("中止待ち", "返品"): ("返金済", "返金"),
+
+    ("出荷済", "返品"): ("返金済", "返金"),
+}
+
+
+def step(state, event):
+    """(新しい状態, 外への指示のリスト) を返す。state は書き換えない。"""
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+
+    if kind == "注文":
+        if status is not None:
+            return state, []
+        if any(s in _OCCUPYING for s in orders.values()):
+            next_status, command = "断り", "断り"
+        else:
+            next_status, command = "請求中", "請求"
+    elif (status, kind) in _TRANSITIONS:
+        next_status, command = _TRANSITIONS[status, kind]
+    else:
+        # 重複した知らせや、もう意味のないできごとは無視する
+        return state, []
+
+    orders[number] = next_status
+    commands = [] if command is None else [(command, number)]
+    return frozenset(orders.items()), commands
+```

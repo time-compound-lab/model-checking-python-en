@@ -1,0 +1,77 @@
+INIT = ()
+
+WAITING_PAYMENT = "billed"
+SHIP_REQUESTED = "ship asked"
+CANCEL_REQUESTED = "stop asked"
+SHIPPED = "shipped"
+REFUNDED_AWAIT_SHIP = "refunded, awaiting shipped notice"
+REFUNDED = "refunded"
+CLOSED = "ended unpaid"
+
+OCCUPYING = frozenset({WAITING_PAYMENT, SHIP_REQUESTED, CANCEL_REQUESTED, SHIPPED})
+
+
+def _status(state, n):
+    for order_id, status in state:
+        if order_id == n:
+            return status
+    return None
+
+
+def _with(state, n, status):
+    if _status(state, n) is None:
+        return state + ((n, status),)
+    return tuple((i, status if i == n else s) for i, s in state)
+
+
+def _is_free(state):
+    return not any(s in OCCUPYING for _, s in state)
+
+
+def step(state, event):
+    kind, n = event
+    cur = _status(state, n)
+
+    if kind == "order":
+        if cur is not None:
+            return state, []
+        if _is_free(state):
+            return _with(state, n, WAITING_PAYMENT), [("bill", n)]
+        return _with(state, n, CLOSED), [("decline", n)]
+
+    if kind == "payment":
+        if cur is None:
+            return _with(state, n, REFUNDED), [("refund", n)]
+        if cur == CLOSED:
+            return _with(state, n, REFUNDED), [("refund", n)]
+        if cur == WAITING_PAYMENT:
+            return _with(state, n, SHIP_REQUESTED), [("ship", n)]
+        return state, []
+
+    if kind == "cancel":
+        if cur == WAITING_PAYMENT:
+            return _with(state, n, CLOSED), []
+        if cur == SHIP_REQUESTED:
+            return _with(state, n, CANCEL_REQUESTED), [("stop", n)]
+        return state, []
+
+    if kind == "shipped":
+        if cur in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            return _with(state, n, SHIPPED), []
+        if cur == REFUNDED_AWAIT_SHIP:
+            return _with(state, n, REFUNDED), []
+        return state, []
+
+    if kind == "stopped":
+        if cur == CANCEL_REQUESTED:
+            return _with(state, n, REFUNDED), [("refund", n)]
+        return state, []
+
+    if kind == "returned":
+        if cur == SHIPPED:
+            return _with(state, n, REFUNDED), [("refund", n)]
+        if cur in (SHIP_REQUESTED, CANCEL_REQUESTED):
+            return _with(state, n, REFUNDED_AWAIT_SHIP), [("refund", n)]
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

@@ -1,0 +1,32 @@
+from typing import Any, FrozenSet, List, Optional, Tuple
+
+State = Tuple[Optional[Any], FrozenSet[Any]]
+Instruction = Tuple[str, Any]
+
+INIT: State = (None, frozenset())
+
+
+def step(state: State, event: tuple) -> Tuple[State, List[Instruction]]:
+    sold_to, seen = state
+    kind = event[0]
+
+    if kind == "request":
+        _, person = event
+        if sold_to is not None:
+            return state, []
+        return state, [("page", person)]
+
+    if kind == "payment":
+        _, person, number = event
+        if number in seen:
+            return state, []
+        new_seen = seen | {number}
+        if sold_to is None:
+            return (person, new_seen), [("ticket", person)]
+        return (sold_to, new_seen), [("refund", person)]
+
+    if kind == "timeout":
+        _, person = event
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

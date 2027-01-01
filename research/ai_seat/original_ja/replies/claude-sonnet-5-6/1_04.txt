@@ -1,0 +1,35 @@
+```python
+# state = (席の状況, 持ち主, 返金した人たち)
+#   席の状況: "空き" / "支払い待ち" / "発券済み"
+# 入金の知らせには支払いを区別する番号がないため、同じ人からの知らせは
+# 再送とみなし、発券や返金を繰り返さない。
+INIT = ("空き", None, frozenset())
+
+
+def step(state, event):
+    status, holder, refunded = state
+    kind, person = event
+
+    if kind == "申込":
+        if status == "空き":
+            # 新しい支払いを案内するので、返金の記録は消す
+            return ("支払い待ち", person, refunded - {person}), [("案内", person)]
+        return state, []
+
+    if kind == "入金":
+        if person == holder:
+            if status == "支払い待ち":
+                return ("発券済み", person, refunded), [("発券", person)]
+            return state, []
+        # 時間切れの後などに届いた入金は、席を渡さずに返金する
+        if person in refunded:
+            return state, []
+        return (status, holder, refunded | {person}), [("返金", person)]
+
+    if kind == "時間切れ":
+        if status == "支払い待ち" and person == holder:
+            return ("空き", None, refunded), []
+        return state, []
+
+    raise ValueError(f"不明な出来事です: {kind!r}")
+```

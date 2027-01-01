@@ -1,0 +1,56 @@
+```python
+INIT = (1, ())  # (在庫数, ((番号, 状態), ...))
+
+
+def _get(orders, n):
+    for k, s in orders:
+        if k == n:
+            return s
+    return None
+
+
+def _set(orders, n, s):
+    if _get(orders, n) is None:
+        return orders + ((n, s),)
+    return tuple((k, s if k == n else v) for k, v in orders)
+
+
+def step(state, event):
+    stock, orders = state
+    kind, n = event
+    cur = _get(orders, n)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if stock > 0:
+            return (stock - 1, _set(orders, n, "受付")), [("請求", n)]
+        return (stock, _set(orders, n, "断り")), [("断り", n)]
+
+    if kind == "入金":
+        if cur == "受付":
+            return (stock, _set(orders, n, "出荷中")), [("出荷", n)]
+        if cur == "未入金取消":
+            return (stock, _set(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    if kind == "取消":
+        if cur == "受付":
+            return (stock + 1, _set(orders, n, "未入金取消")), []
+        if cur == "出荷中":
+            return (stock, _set(orders, n, "取消中")), [("中止", n)]
+        return state, []
+
+    if kind == "出荷済":
+        # 取消中に出荷済が届いた場合は、取消は失敗して出荷済として確定する
+        if cur in ("出荷中", "取消中"):
+            return (stock, _set(orders, n, "出荷済")), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == "取消中":
+            return (stock + 1, _set(orders, n, "返金済")), [("返金", n)]
+        return state, []
+
+    return state, []
+```

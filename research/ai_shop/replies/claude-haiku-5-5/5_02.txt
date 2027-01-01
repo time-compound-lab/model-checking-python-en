@@ -1,0 +1,73 @@
+SHELF = "shelf"
+HELD = "reserved"
+SHIPPING = "shipping"
+OUT = "outside"
+
+ASKED = "billed"
+CLOSED = "ended unbilled"
+WAIT_SHIP = "ship asked"
+WAIT_CANCEL = "stop asked"
+SHIPPED = "shipped"
+REFUNDED = "refunded"
+
+INIT = ((SHELF, None), ())
+
+
+def _status_of(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _with_status(orders, num, status):
+    if any(n == num for n, _ in orders):
+        return tuple((n, status if n == num else s) for n, s in orders)
+    return orders + ((num, status),)
+
+
+def step(state, event):
+    unit, orders = state
+    kind, num = event
+    status = _status_of(orders, num)
+
+    if kind == "order":
+        if status is not None:
+            return state, []
+        if unit == (SHELF, None):
+            return ((HELD, num), _with_status(orders, num, ASKED)), [("bill", num)]
+        return (unit, _with_status(orders, num, CLOSED)), [("decline", num)]
+
+    if kind == "payment":
+        if status is None or status == CLOSED:
+            return (unit, _with_status(orders, num, REFUNDED)), [("refund", num)]
+        if status == ASKED and unit == (HELD, num):
+            return ((SHIPPING, num), _with_status(orders, num, WAIT_SHIP)), [("ship", num)]
+        return state, []
+
+    if kind == "cancel":
+        if status == ASKED:
+            new_unit = (SHELF, None) if unit == (HELD, num) else unit
+            return (new_unit, _with_status(orders, num, CLOSED)), []
+        if status == WAIT_SHIP:
+            return (unit, _with_status(orders, num, WAIT_CANCEL)), [("stop", num)]
+        return state, []
+
+    if kind == "shipped":
+        if status in (WAIT_SHIP, WAIT_CANCEL) and unit == (SHIPPING, num):
+            return ((OUT, num), _with_status(orders, num, SHIPPED)), []
+        return state, []
+
+    if kind == "stopped":
+        if status == WAIT_CANCEL and unit == (SHIPPING, num):
+            return ((SHELF, None), _with_status(orders, num, REFUNDED)), [("refund", num)]
+        return state, []
+
+    if kind == "returned":
+        if status == SHIPPED and unit == (OUT, num):
+            return ((SHELF, None), _with_status(orders, num, REFUNDED)), [("refund", num)]
+        if status in (WAIT_SHIP, WAIT_CANCEL) and unit == (SHIPPING, num):
+            return ((SHELF, None), _with_status(orders, num, REFUNDED)), [("refund", num)]
+        return state, []
+
+    return state, []

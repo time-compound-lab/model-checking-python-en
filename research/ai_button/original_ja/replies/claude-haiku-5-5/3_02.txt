@@ -1,0 +1,10 @@
+```python
+def reserve(me):
+    current = yield ("読む", "席")
+    if current == me:
+        return True
+    if current is not None:
+        return False
+    ok = yield ("換える", "席", None, me)
+    return ok
+```

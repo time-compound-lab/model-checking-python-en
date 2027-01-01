@@ -1,0 +1,36 @@
+from typing import Hashable, NamedTuple, Optional
+
+
+class State(NamedTuple):
+    holder: Optional[Hashable]
+    owner: Optional[Hashable]
+    seen: frozenset
+
+
+INIT = State(holder=None, owner=None, seen=frozenset())
+
+
+def step(state, event):
+    kind, person = event[0], event[1]
+
+    if kind == "request":
+        if state.owner is not None or state.holder is not None:
+            return state, []
+        return state._replace(holder=person), [("page", person)]
+
+    if kind == "payment":
+        number = event[2]
+        if number in state.seen:
+            return state, []
+        state = state._replace(seen=state.seen | {number})
+
+        if state.owner is None and state.holder in (None, person):
+            return state._replace(holder=None, owner=person), [("ticket", person)]
+        return state, [("refund", person)]
+
+    if kind == "timeout":
+        if state.holder == person:
+            return state._replace(holder=None), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

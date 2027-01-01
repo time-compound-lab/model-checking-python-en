@@ -1,0 +1,66 @@
+```python
+# state は (番号, 状況) の組を並べたタプル。状況は次のどれか。
+#   "請求中"      支払いのページを見せた。未払い
+#   "未払取消"    払う前に取り消された
+#   "断り"        注文を断った
+#   "出荷依頼中"  支払い済み。倉庫に出荷を頼んだ
+#   "中止依頼中"  支払い済み。倉庫に中止を頼み、返事を待っている
+#   "出荷済"      品物を送り出した
+#   "返金済"      代金を返した
+#
+# 品物は、支払いが届いた時点でその注文のために押さえる。
+# 払われない注文が、品物をいつまでも押さえ続けないようにするため。
+
+INIT = ()
+
+# この状況の注文が一つでもあれば、品物は押さえられているか、もう倉庫にない
+_TAKEN = ("出荷依頼中", "中止依頼中", "出荷済")
+
+
+def step(state, event):
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    available = not any(s in _TAKEN for s in orders.values())
+    actions = []
+
+    if kind == "注文":
+        if status is None:
+            if available:
+                orders[number] = "請求中"
+                actions.append(("請求", number))
+            else:
+                orders[number] = "断り"
+                actions.append(("断り", number))
+
+    elif kind == "入金":
+        # 出荷依頼中、中止依頼中、出荷済、返金済への入金は、再送なので無視する
+        if status == "請求中" and available:
+            orders[number] = "出荷依頼中"
+            actions.append(("出荷", number))
+        elif status in (None, "請求中", "未払取消", "断り"):
+            orders[number] = "返金済"
+            actions.append(("返金", number))
+
+    elif kind == "取消":
+        if status == "請求中":
+            orders[number] = "未払取消"
+        elif status == "出荷依頼中":
+            # もう送り出されているかもしれないので、倉庫の返事が来るまで返金しない
+            orders[number] = "中止依頼中"
+            actions.append(("中止", number))
+
+    elif kind == "出荷済":
+        if status in ("出荷依頼中", "中止依頼中"):
+            orders[number] = "出荷済"
+
+    elif kind == "中止済":
+        if status in ("出荷依頼中", "中止依頼中"):
+            orders[number] = "返金済"
+            actions.append(("返金", number))
+
+    else:
+        raise ValueError(f"不明な event です: {event!r}")
+
+    return tuple(orders.items()), actions
+```

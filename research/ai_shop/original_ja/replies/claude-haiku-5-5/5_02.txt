@@ -1,0 +1,89 @@
+```python
+"""通販注文の状態機械（品物 1 種類・在庫 1 個）
+
+state = (品物の場所, 注文の状態)
+  品物の場所: (場所, 押さえている注文番号 または None)
+  注文の状態: ((注文番号, 状態), ...)  ※すべてタプル・文字列
+"""
+
+# 品物（1 個）の場所
+SHELF = "棚"         # 棚にあり、どの注文にも押さえられていない
+HELD = "押さえ"      # 支払いのページを見せた注文が押さえている
+SHIPPING = "出荷中"  # 出荷を頼んだが、倉庫からの知らせがまだ
+OUT = "外"           # 客のもとへ送り出された
+
+# 注文の状態
+ASKED = "請求中"            # 支払いのページを見せた（品物を押さえている）
+CLOSED = "請求せず終了"     # 断った、または払われる前に取り消された
+WAIT_SHIP = "出荷依頼中"    # 払われ、出荷を頼んだ
+WAIT_CANCEL = "中止依頼中"  # 出荷を頼んだ後、中止も頼んだ
+SHIPPED = "出荷済"          # 品物が客のもとにある
+REFUNDED = "返金済"         # 最終状態。代金を返した（品物は手元にない）
+
+INIT = ((SHELF, None), ())
+
+
+def _status_of(orders, num):
+    for n, s in orders:
+        if n == num:
+            return s
+    return None
+
+
+def _with_status(orders, num, status):
+    if any(n == num for n, _ in orders):
+        return tuple((n, status if n == num else s) for n, s in orders)
+    return orders + ((num, status),)
+
+
+def step(state, event):
+    unit, orders = state
+    kind, num = event
+    status = _status_of(orders, num)
+
+    if kind == "注文":
+        if status is not None:  # 同じ注文の重複は無視
+            return state, []
+        if unit == (SHELF, None):
+            return ((HELD, num), _with_status(orders, num, ASKED)), [("請求", num)]
+        return (unit, _with_status(orders, num, CLOSED)), [("断り", num)]
+
+    if kind == "入金":
+        if status is None or status == CLOSED:
+            # 払われていない注文に払われた：品物は渡せないので返金
+            return (unit, _with_status(orders, num, REFUNDED)), [("返金", num)]
+        if status == ASKED and unit == (HELD, num):
+            # 押さえてある品物を出荷する
+            return ((SHIPPING, num), _with_status(orders, num, WAIT_SHIP)), [("出荷", num)]
+        return state, []  # 二重の入金など
+
+    if kind == "取消":
+        if status == ASKED:
+            new_unit = (SHELF, None) if unit == (HELD, num) else unit
+            return (new_unit, _with_status(orders, num, CLOSED)), []
+        if status == WAIT_SHIP:
+            return (unit, _with_status(orders, num, WAIT_CANCEL)), [("中止", num)]
+        return state, []  # 出荷済・中止依頼中・その他は変更しない
+
+    if kind == "出荷済":
+        if status in (WAIT_SHIP, WAIT_CANCEL) and unit == (SHIPPING, num):
+            return ((OUT, num), _with_status(orders, num, SHIPPED)), []
+        return state, []  # 返品で先に返金済みの場合もここで無視される
+
+    if kind == "中止済":
+        if status == WAIT_CANCEL and unit == (SHIPPING, num):
+            # 出荷されなかった：品物は棚に戻り、代金を返す
+            return ((SHELF, None), _with_status(orders, num, REFUNDED)), [("返金", num)]
+        return state, []
+
+    if kind == "返品":
+        if status == SHIPPED and unit == (OUT, num):
+            return ((SHELF, None), _with_status(orders, num, REFUNDED)), [("返金", num)]
+        if status in (WAIT_SHIP, WAIT_CANCEL) and unit == (SHIPPING, num):
+            # 出荷済の知らせより先に返品が届いた：品物は戻ったので返金。
+            # 後から届く出荷済は、上の REFUNDED の判定で無視される
+            return ((SHELF, None), _with_status(orders, num, REFUNDED)), [("返金", num)]
+        return state, []
+
+    return state, []
+```

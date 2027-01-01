@@ -1,0 +1,74 @@
+```python
+# 状態は (倉庫の品物が残っていて、どの注文にも押さえられていないか, 注文のタプル)
+# 注文のタプルは (番号, 状態名) の組の並び。どれも書き換えられない値。
+INIT = (True, ())
+
+# 注文の状態名
+UNPAID = "請求中"        # 品物を押さえた。まだ払われていない
+SHIP_REQ = "出荷依頼"    # 払われ、出荷を頼んだ。倉庫の知らせ待ち
+STOP_REQ = "中止依頼"    # 取消のあと、中止を頼んだ。倉庫の知らせ待ち
+SHIPPED = "出荷済"       # 品物が出た。客はこれを受け取った
+CANCELLED = "取消済"     # 払われる前に取り消された。品物の押さえは外した
+REJECTED = "断り済"      # 注文を受けなかった
+REFUND_REQ = "返金依頼"  # 返金を頼んだ。ここで終わり
+
+
+def _get(orders, no):
+    for n, s in orders:
+        if n == no:
+            return s
+    return None
+
+
+def _set(orders, no, status):
+    if _get(orders, no) is None:
+        return orders + ((no, status),)
+    return tuple((n, status if n == no else s) for n, s in orders)
+
+
+def step(state, event):
+    free, orders = state
+    kind, no = event
+    cur = _get(orders, no)
+
+    if kind == "注文":
+        if cur is not None:
+            return state, []
+        if free:
+            return (False, _set(orders, no, UNPAID)), [("請求", no)]
+        return (free, _set(orders, no, REJECTED)), [("断り", no)]
+
+    if kind == "入金":
+        if cur == UNPAID:
+            return (free, _set(orders, no, SHIP_REQ)), [("出荷", no)]
+        if cur in (CANCELLED, REJECTED):
+            # 払われたのに品物を渡せない注文は、必ず返金する
+            return (free, _set(orders, no, REFUND_REQ)), [("返金", no)]
+        # 重複した入金など、ほかの場合は何もしない
+        return state, []
+
+    if kind == "取消":
+        if cur == UNPAID:
+            return (True, _set(orders, no, CANCELLED)), []
+        if cur == SHIP_REQ:
+            return (free, _set(orders, no, STOP_REQ)), [("中止", no)]
+        return state, []
+
+    if kind == "出荷済":
+        if cur in (SHIP_REQ, STOP_REQ):
+            # 中止を頼んだあとでも、品物が出てしまったら客は品物を受け取る。返金はしない
+            return (free, _set(orders, no, SHIPPED)), []
+        return state, []
+
+    if kind == "中止済":
+        if cur == STOP_REQ:
+            return (True, _set(orders, no, REFUND_REQ)), [("返金", no)]
+        return state, []
+
+    if kind == "返品":
+        if cur == SHIPPED:
+            return (True, _set(orders, no, REFUND_REQ)), [("返金", no)]
+        return state, []
+
+    return state, []
+```

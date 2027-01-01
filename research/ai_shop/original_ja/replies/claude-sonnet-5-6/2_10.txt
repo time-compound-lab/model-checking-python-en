@@ -1,0 +1,68 @@
+```python
+"""品物 1 種類・在庫 1 個の通販の注文処理。
+
+state は (番号, 状況) の組の frozenset。状況は次のどれか。
+    "請求中"    支払いのページを見せた（未払い。品物は押さえない）
+    "断り"      注文を断った（未払い）
+    "取消"      払う前に取り消された（未払い）
+    "出荷依頼"  払われて、倉庫に出荷を頼んだ
+    "中止依頼"  倉庫に中止を頼み、返事を待っている
+    "出荷済"    品物が送り出された
+    "返金済"    代金を返した
+"""
+
+INIT = frozenset()
+
+# 品物を押さえている（倉庫の返事待ち）か、もう倉庫にない状況
+_TAKEN = ("出荷依頼", "中止依頼", "出荷済")
+
+
+def step(state, event):
+    """(新しい state, 外への指示のリスト) を返す。"""
+    kind, number = event
+    orders = dict(state)
+    status = orders.get(number)
+    available = not any(s in _TAKEN for s in orders.values())
+    actions = []
+
+    if kind == "注文":
+        if status is None:
+            if available:
+                orders[number] = "請求中"
+                actions.append(("請求", number))
+            else:
+                orders[number] = "断り"
+                actions.append(("断り", number))
+
+    elif kind == "入金":
+        if status == "請求中" and available:
+            orders[number] = "出荷依頼"
+            actions.append(("出荷", number))
+        elif status in (None, "請求中", "断り", "取消"):
+            # 品物を渡せない支払いは、すぐに返す
+            orders[number] = "返金済"
+            actions.append(("返金", number))
+        # それ以外は、同じ入金の知らせがもう一度届いたもの
+
+    elif kind == "取消":
+        if status in ("請求中", "断り"):
+            orders[number] = "取消"
+        elif status == "出荷依頼":
+            # もう送り出されているかもしれないので、返事が来るまで返金しない
+            orders[number] = "中止依頼"
+            actions.append(("中止", number))
+
+    elif kind == "出荷済":
+        if status in ("出荷依頼", "中止依頼"):
+            orders[number] = "出荷済"
+
+    elif kind == "中止済":
+        if status in ("出荷依頼", "中止依頼"):
+            orders[number] = "返金済"
+            actions.append(("返金", number))
+
+    else:
+        raise ValueError(f"知らないイベントです: {kind!r}")
+
+    return frozenset(orders.items()), actions
+```

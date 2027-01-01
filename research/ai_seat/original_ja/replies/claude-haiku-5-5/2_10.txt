@@ -1,0 +1,62 @@
+```python
+from typing import NamedTuple, Optional, Tuple
+
+
+class Rec(NamedTuple):
+    pending: int = 0   # 未使用の案内の数（1 回の案内で 1 回だけ払える）
+    paid: int = 0      # 払った回数（受け付けた入金の数）
+    tickets: int = 0   # 渡した券の数
+    refunds: int = 0   # 返金の数
+
+
+class State(NamedTuple):
+    holder: Optional[str]                  # 席の券を持っている人（いなければ None）
+    records: Tuple[Tuple[str, Rec], ...]   # 人ごとの記録
+
+
+INIT = State(None, ())
+
+_EMPTY = Rec()
+
+
+def _get(records, person):
+    for k, rec in records:
+        if k == person:
+            return rec
+    return _EMPTY
+
+
+def _put(records, person, rec):
+    rest = tuple(item for item in records if item[0] != person)
+    return rest + ((person, rec),)
+
+
+def step(state, event):
+    kind, person = event
+    holder, records = state
+    rec = _get(records, person)
+
+    if kind == "申込":
+        # 席が埋まっているか、未使用の案内がある場合は、新しい案内を出さない
+        if holder is not None or rec.pending > 0:
+            return state, []
+        rec = rec._replace(pending=1)
+        return State(holder, _put(records, person, rec)), [("案内", person)]
+
+    if kind == "入金":
+        # 案内がないのに届いた入金（重複など）は無視する
+        if rec.pending == 0:
+            return state, []
+        rec = rec._replace(pending=0, paid=rec.paid + 1)
+        if holder is None:
+            rec = rec._replace(tickets=rec.tickets + 1)
+            return State(person, _put(records, person, rec)), [("発券", person)]
+        rec = rec._replace(refunds=rec.refunds + 1)
+        return State(holder, _put(records, person, rec)), [("返金", person)]
+
+    if kind == "時間切れ":
+        # 案内したページは時間切れのあとも使えるので、状態は変えない
+        return state, []
+
+    raise ValueError(f"未知のイベント: {kind!r}")
+```

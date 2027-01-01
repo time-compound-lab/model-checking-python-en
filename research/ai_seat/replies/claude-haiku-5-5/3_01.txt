@@ -1,0 +1,42 @@
+FREE = "free"
+RESERVED = "reserved"
+SOLD = "sold"
+
+INIT = (FREE, None, ())
+
+
+def step(state, event):
+    seat, holder, seen = state
+    kind = event[0]
+
+    if kind == "request":
+        person = event[1]
+        if seat == FREE:
+            return (RESERVED, person, seen), [("page", person)]
+        return state, []
+
+    if kind == "payment":
+        _, person, number = event
+
+        if number in seen:
+            return state, []
+        seen = seen + (number,)
+
+        if seat == SOLD:
+            return (SOLD, holder, seen), [("refund", person)]
+
+        if seat == RESERVED and holder == person:
+            return (SOLD, person, seen), [("ticket", person)]
+
+        if seat == FREE:
+            return (SOLD, person, seen), [("ticket", person)]
+
+        return (seat, holder, seen), [("refund", person)]
+
+    if kind == "timeout":
+        person = event[1]
+        if seat == RESERVED and holder == person:
+            return (FREE, None, seen), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

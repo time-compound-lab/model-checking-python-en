@@ -1,0 +1,59 @@
+from typing import Any, Tuple
+
+
+INIT = (None, None, (), frozenset(), ())
+
+
+def _get(ledger, who):
+    for row in ledger:
+        if row[0] == who:
+            return row
+    return (who, 0, 0, 0)
+
+
+def _add(ledger, who, paid=0, tickets=0, refunds=0):
+    _, p, t, r = _get(ledger, who)
+    row = (who, p + paid, t + tickets, r + refunds)
+    return tuple(x for x in ledger if x[0] != who) + (row,)
+
+
+def _drop(guides, who):
+    lst = list(guides)
+    lst.remove(who)
+    return tuple(lst)
+
+
+def step(state: Tuple[Any, ...], event: Tuple[Any, ...]):
+    owner, hold, guides, seen, ledger = state
+    kind = event[0]
+
+    if kind == "request":
+        who = event[1]
+        if owner is not None or hold is not None:
+            return state, []
+        new_state = (owner, who, guides + (who,), seen, ledger)
+        return new_state, [("page", who)]
+
+    if kind == "payment":
+        who, num = event[1], event[2]
+        if num in seen:
+            return state, []
+
+        seen2 = seen | {num}
+        has_guide = who in guides
+        guides2 = _drop(guides, who) if has_guide else guides
+
+        if owner is None and has_guide:
+            ledger2 = _add(ledger, who, paid=1, tickets=1)
+            return (who, None, guides2, seen2, ledger2), [("ticket", who)]
+
+        ledger2 = _add(ledger, who, paid=1, refunds=1)
+        return (owner, hold, guides2, seen2, ledger2), [("refund", who)]
+
+    if kind == "timeout":
+        who = event[1]
+        if hold == who:
+            return (owner, None, guides, seen, ledger), []
+        return state, []
+
+    raise ValueError(f"unknown event: {event!r}")

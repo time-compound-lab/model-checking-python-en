@@ -1,0 +1,31 @@
+```python
+MEMBERS = frozenset({"A", "B"})
+
+# state = (借りている人 または None, 申し込み順の待ち行列)
+INIT = (None, ())
+
+
+def step(state, event):
+    holder, waiting = state
+    kind, person = event
+
+    if kind == "申込":
+        if person != holder and person not in waiting:
+            waiting += (person,)
+    elif kind == "取消":
+        waiting = tuple(p for p in waiting if p != person)
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"未知のイベントです: {kind!r}")
+
+    commands = []
+    if holder is None and waiting:
+        # 会員を優先し、同じ区分の中では申し込み順
+        holder = next((p for p in waiting if p in MEMBERS), waiting[0])
+        waiting = tuple(p for p in waiting if p != holder)
+        commands.append(("貸出", holder))
+
+    return (holder, waiting), commands
+```

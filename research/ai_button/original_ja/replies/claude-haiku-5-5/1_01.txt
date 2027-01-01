@@ -1,0 +1,18 @@
+```python
+def reserve(me):
+    # 席がすでに取られていれば失敗
+    if (yield ("読む", "席")) is not None:
+        return False
+
+    # スプリッター: 同時に来た人のうち、通過できるのは最大で一人
+    yield ("書く", "X", me)
+    if (yield ("読む", "Y")):
+        return False
+    yield ("書く", "Y", True)
+    if (yield ("読む", "X")) != me:
+        return False
+
+    # ここを通過できたのは一人だけ
+    yield ("書く", "席", me)
+    return True
+```

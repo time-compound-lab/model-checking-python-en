@@ -1,0 +1,62 @@
+```python
+from typing import Tuple
+
+# state = (保留中の人, 券を渡した人, 人ごとの記録)
+# 人ごとの記録 = (未使用の案内数, 払った回数, 券の数, 返金の数)
+INIT = (None, None, ())
+
+
+def _get(people, person):
+    for p, rec in people:
+        if p == person:
+            return rec
+    return (0, 0, 0, 0)
+
+
+def _put(people, person, rec):
+    if any(p == person for p, _ in people):
+        return tuple((p, rec if p == person else r) for p, r in people)
+    return people + ((person, rec),)
+
+
+def step(state, event):
+    hold, sold, people = state
+    kind, person = event
+    outstanding, paid, tickets, refunds = _get(people, person)
+    out = []
+
+    if kind == "申込":
+        # 席が空いていて、売り切れていないときだけ押さえて支払いを案内する
+        if hold is None and sold is None:
+            hold = person
+            outstanding += 1
+            out.append(("案内", person))
+
+    elif kind == "時間切れ":
+        # 押さえていた人の時間切れなら席を空ける。
+        # 案内済みの支払いページは使えるままなので、未使用の案内数は変えない。
+        if hold == person:
+            hold = None
+
+    elif kind == "入金":
+        # 案内 1 回につき支払いは 1 回だけ。案内が残っていない入金は重複として無視する。
+        if outstanding > 0:
+            outstanding -= 1
+            paid += 1
+            if sold is None and (hold is None or hold == person):
+                # 席が空いているか、この人が押さえている席なら券を渡す
+                sold = person
+                hold = None
+                tickets += 1
+                out.append(("発券", person))
+            else:
+                # 席がほかの人のものなら返金する
+                refunds += 1
+                out.append(("返金", person))
+
+    else:
+        raise ValueError(f"unknown event: {kind}")
+
+    people = _put(people, person, (outstanding, paid, tickets, refunds))
+    return (hold, sold, people), out
+```

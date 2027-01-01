@@ -1,0 +1,15 @@
+def reserve(me):
+    other = "B" if me == "A" else "A"
+
+    yield ("write", "busy_" + me, True)
+
+    if (yield ("read", "busy_" + other)):
+        yield ("write", "busy_" + me, False)
+        return False
+
+    got = (yield ("read", "seat")) is None
+    if got:
+        yield ("write", "seat", me)
+
+    yield ("write", "busy_" + me, False)
+    return got

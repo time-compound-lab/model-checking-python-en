@@ -1,0 +1,57 @@
+```python
+# 注意：仕様 3 と 4 は、両方を同時には満たせません。
+#   A が借用中に C と B が申込 → A が返却（仕様 3 で B へ）→ A が申込
+#   → B が返却（仕様 3 で A へ）→ B が申込 → …
+# これが続くと、C はいつまでも借りられません。
+#
+# このコードは、既定では仕様 3 を守ります（C については仕様 4 を保証しません）。
+# 仕様 4 を優先する場合は、MAX_SKIPS を 0 以上の整数にしてください。
+# C は会員に最大 MAX_SKIPS 回先を越されたあと、次の番で借ります
+# （その回だけ仕様 3 に反します）。
+# 仕様 4 は、借りた人がいつか必ず返却することが前提です。
+
+MEMBERS = ("A", "B")
+GUEST = "C"
+MAX_SKIPS = None
+
+# (借りている人, 待っている人（申込順）, C が先を越された回数)
+INIT = (None, (), 0)
+
+
+def step(state, event):
+    holder, waiting, skips = state
+    kind, person = event
+
+    if kind == "申込":
+        if person != holder and person not in waiting:
+            waiting += (person,)
+    elif kind == "取消":
+        if person in waiting:
+            waiting = tuple(p for p in waiting if p != person)
+            if person == GUEST:
+                skips = 0
+    elif kind == "返却":
+        if person == holder:
+            holder = None
+    else:
+        raise ValueError(f"不明なイベント: {kind!r}")
+
+    commands = []
+    if holder is None and waiting:
+        holder = _choose(waiting, skips)
+        waiting = tuple(p for p in waiting if p != holder)
+        if holder == GUEST:
+            skips = 0
+        elif GUEST in waiting and MAX_SKIPS is not None:
+            skips += 1
+        commands.append(("貸出", holder))
+
+    return (holder, waiting, skips), commands
+
+
+def _choose(waiting, skips):
+    if GUEST in waiting and MAX_SKIPS is not None and skips >= MAX_SKIPS:
+        return GUEST
+    # 会員を優先し、会員どうしは申込順
+    return next((p for p in waiting if p in MEMBERS), waiting[0])
+```
